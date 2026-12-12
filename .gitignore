@@ -1,0 +1,23 @@
+# 运行时数据，不要提交
+runtime/
+models/
+voice_env/
+dist/
+.chrome_dy/
+.chrome.pid
+.dy_cookies.json
+.pet.lock
+state.json
+lionheart*.json
+config.json
+config.json.bak*
+assets/guild_avatars/
+shots/
+app.log
+run_out.txt
+run_err.txt
+
+# Python
+__pycache__/
+*.pyc
+*.pyd
