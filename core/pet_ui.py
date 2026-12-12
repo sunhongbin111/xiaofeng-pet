@@ -7,10 +7,10 @@
   3. 睡觉会翻身：左右拖动、压一下、翻面，头上飘 Z
 所有动作都遵守挤压拉伸（squash & stretch），以脚底为锚点，所以不会飘离地面。
 """
-import os, random, math
-from PySide6.QtCore import Qt, QTimer, QPoint, QPointF
+import os, random, math, threading
+from PySide6.QtCore import Qt, QTimer, QPoint, QPointF, Signal
 from PySide6.QtGui import (QPixmap, QTransform, QAction, QPainter, QColor,
-                           QFont, QPen, QBrush)
+                           QFont, QPen, QBrush, QTextCursor)
 from PySide6.QtWidgets import (QWidget, QLabel, QMenu, QVBoxLayout, QApplication)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +30,27 @@ ANIMS = [
 ]
 PRE_SLEEP_MS = 1500     # 睡前乱序播放，每个动画停留多久
 
+CHANGELOG_TEXT = """小疯桌宠 · 更新日志
+
+v1.0.4
+· 新增「更新日志」窗口：右键 → 更新日志，按版本查看新增功能。
+
+v1.0.3
+· 新增「粉丝团签到」：检测到应用宝抖音时才显示，只签灯牌亮着的主播。
+· 新增「粉丝团签到自检」。
+· 右键状态显示连接检测结果。
+
+v1.0.2
+· 新增大锤砸头、大巴掌扇脸动画。
+· 立正和敬礼分开，只有敬礼喊 99412。
+· 语音支持「敬礼」。
+· 停用旧版应用宝自动化。
+"""
+
 FRAME_MS = 33          # 约 30fps，再高对这种图看不出差别，纯粹烧 CPU
+# 序列动画每张图停留多少个 tick（33ms 一个）：attention 是 10fps 的实拍帧
+SEQ_STEP = {'work': 9, 'attention': 3, 'salute': 3, 'hammer': 2, 'slap': 2}
+ATT_FPS = 10           # assets/frames/attention 的原始帧率
 SHADOW_H = 26          # 窗口底部留给影子的高度
 TAU = math.pi * 2
 
@@ -60,10 +80,16 @@ class Bubble(QLabel):
 
 
 class PetWindow(QWidget):
+    upd = Signal(dict)        # 更新流程各阶段的结果，从线程回到界面
+    signchk = Signal(dict)    # 签到自检结果
+
     def __init__(self, engine=None, cfg=None):
         super().__init__()
         self.cfg = cfg or {}
         self.engine = engine
+        self._updating = False
+        self.upd.connect(self._on_upd)
+        self.signchk.connect(self._on_signchk)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
@@ -142,24 +168,27 @@ class PetWindow(QWidget):
             ph = QPixmap(160, self.height_px)
             ph.fill(Qt.transparent)
             self.frames['idle'] = ph
-        wdir = os.path.join(FRAME_DIR, 'work')
-        if os.path.isdir(wdir):
+        for name in ('work', 'attention', 'salute', 'hammer', 'slap'):
+            sdir = os.path.join(FRAME_DIR, name)
+            if not os.path.isdir(sdir):
+                continue
             seq = []
-            for f in sorted(os.listdir(wdir)):
+            for f in sorted(os.listdir(sdir)):
                 if f.lower().endswith('.png'):
-                    seq.append(QPixmap(os.path.join(wdir, f))
+                    seq.append(QPixmap(os.path.join(sdir, f))
                                .scaledToHeight(self.height_px, Qt.SmoothTransformation))
             if seq:
-                self.seq['work'] = seq
-                self.frames['work'] = seq[0]
+                self.seq[name] = seq
+                self.frames[name] = seq[0]
         self.max_w = max(pm.width() for pm in self.frames.values())
         self.max_h = max(pm.height() for pm in self.frames.values())
 
     # ---------------------------------------------------------------- 绘制
     def _render(self):
         """以「脚底中心」为锚点做缩放/旋转/镜像，保证怎么动都踩在地上"""
-        if self.mood == 'work' and self.seq.get('work'):
-            pm0 = self.seq['work'][self.seq_i]
+        seq = self.seq.get(self.mood)
+        if seq:
+            pm0 = seq[min(self.seq_i, len(seq) - 1)]
         else:
             pm0 = self.frames.get(self.mood) or self.frames['idle']
         W, H = self.max_w, self.max_h
@@ -291,12 +320,16 @@ class PetWindow(QWidget):
 
         self.sx, self.sy, self.lift, self.tilt = sx, sy, lift, tilt
 
-        # 工作循环：一帧约 300ms，保留原来的节奏
-        if self.mood == 'work' and self.seq.get('work'):
+        # 序列动画：work 循环，attention/salute 播一遍就停在最后一帧
+        seq = self.seq.get(self.mood)
+        if seq:
             self.seq_t += 1
-            if self.seq_t >= 9:
+            if self.seq_t >= SEQ_STEP.get(self.mood, 3):
                 self.seq_t = 0
-                self.seq_i = (self.seq_i + 1) % len(self.seq['work'])
+                if self.mood == 'work':
+                    self.seq_i = (self.seq_i + 1) % len(seq)
+                else:
+                    self.seq_i = min(self.seq_i + 1, len(seq) - 1)
 
         # 只在参数真的变了才重绘/挪窗口，30fps 全量刷会白烧 CPU
         sig = (round(self.sx, 3), round(self.sy, 3), round(self.tilt, 1),
@@ -368,6 +401,8 @@ class PetWindow(QWidget):
         changed = mood != self.mood
         self.mood = mood
         if changed:
+            self.seq_i = 0            # 序列动画（立正喊到等）从头播
+            self.seq_t = 0
             self._pop = 0.26
             self._jump = None
             self._flipanim = None
@@ -502,7 +537,7 @@ class PetWindow(QWidget):
         if not self.engine:
             return
         self.engine.hard_stop()
-        self.say('收到，停手了', 'attention', 3000)
+        self.say('收到，停手了', 'wave', 3000)
 
     def _resume_task(self):
         if self.engine:
@@ -521,31 +556,99 @@ class PetWindow(QWidget):
             self.set_mood('wave', 3000)
             self.bubble.popup('嗯？我醒着呢！', 2500)
 
-    def salute(self, text='九九四二一，到！', voice=True):
-        """点名应答：立正 -> 敬礼 -> 保持一下 -> 回待机
-        这 3.6 秒里锁住姿势，任务状态和别的气泡都顶不掉（之前会夹进打字/蹦跳）"""
+    def attention(self, text=''):
+        """立正：只做动作，不喊「99412」（喊到留给敬礼）"""
+        seq = self.seq.get('attention')
+        dur = (len(seq) / float(ATT_FPS)) if seq else 1.2
         self.idle_seconds = 0
-        self._lock(3.6)
+        self._lock(dur + 0.2)
         self.raise_()
         self._jump = None
         self._flipanim = None
         self.mood = 'attention' if 'attention' in self.frames else 'idle'
+        self.seq_i = 0
+        self.seq_t = 0
         self._pop = 0.3
         self._render()
-        QTimer.singleShot(260, self._salute_step2)
-        self.bubble.popup(text, 4000)
+        if text:
+            self.bubble.popup(text, int(dur * 1000))
+        QTimer.singleShot(int(dur * 1000) + 120, self._back_home)
+
+    def salute(self, text='99412，到！', voice=True):
+        """敬礼：摆敬礼姿势，只有这里喊「99412，到！」"""
+        dur = 4.0
+        self.idle_seconds = 0
+        self._lock(dur + 0.2)
+        self.raise_()
+        self._jump = None
+        self._flipanim = None
+        if 'salute' in self.frames:
+            self.mood = 'salute'
+        else:
+            self.mood = 'attention' if 'attention' in self.frames else 'idle'
+        self.seq_i = 0
+        self.seq_t = 0
+        self._pop = 0.3
+        self._render()
+        self.bubble.popup(text, int(dur * 1000))
         if voice:
             try:
-                from tts import speak
-                speak(text)
+                from tts import speak, VOICE_DIR
+                clip = os.path.join(VOICE_DIR, 'salute_clip.wav')
+                speak(text, file=clip if os.path.exists(clip) else None)
             except Exception:
                 pass
-        QTimer.singleShot(3800, self._back_home)
+        QTimer.singleShot(int(dur * 1000) + 120, self._back_home)
+
+    def _play_fx(self, key, dur, text=''):
+        if self._locked() or key not in self.seq:
+            return
+        self.idle_seconds = 0
+        self.raise_()
+        self._lock(dur + 0.15)
+        self._jump = None
+        self._flipanim = None
+        self.mood = key
+        self.seq_i = 0
+        self.seq_t = 0
+        self._pop = 0.25
+        self._render()
+        if text:
+            self.bubble.popup(text, int(dur * 1000))
+        QTimer.singleShot(int(dur * 1000), self._back_home)
+
+    def hammer_hit(self):
+        self._play_fx('hammer', len(self.seq.get('hammer') or []) * 0.066, '咚！')
+
+    def slap_face(self):
+        self._play_fx('slap', len(self.seq.get('slap') or []) * 0.066, '啪！')
+
+    def _app_state(self):
+        """三项都认到（应用宝进程 / 抖音窗口 / 窗口可见）才算已链接"""
+        try:
+            import dywin
+            return dywin.app_link_state()
+        except Exception:
+            return {'androws': False, 'douyin': False, 'visible': False, 'linked': False}
+
+    def fan_club_sign(self):
+        """粉丝团签到：进钱包 → 粉丝团，只在手动点、且已检测到应用宝抖音时执行一次"""
+        eng = getattr(self, 'engine', None)
+        if not eng:
+            self.say('签到引擎还没准备好', 'sleep', 4000)
+            return
+        if not self._app_state().get('linked'):
+            self.say('没检测到应用宝抖音，先把抖音打开再点', 'sleep', 4500)
+            return
+        self.say('好，我去钱包里签到', 'wave', 4000)
+        eng.run_once('sign')
 
     def _salute_step2(self):
         """第二步：敬礼。锁定期内直接改姿势，绕过 set_mood 的拦截"""
         if self._locked() or self.mood in ('salute', 'sleep'):
             self.mood = 'salute' if 'salute' in self.frames else 'attention'
+            self.seq_i = 0
+            self.seq_t = 0
             self._render()
 
     def mousePressEvent(self, e):
@@ -573,10 +676,19 @@ class PetWindow(QWidget):
             self._save_pos()
 
     def mouseDoubleClickEvent(self, e):
-        self._jump = {'t': 0.0, 'h': 18.0, 'dur': 0.6}
-        self.say('嘿嘿，摸摸头～', 'happy', 3000)
+        # 摸头（头顶）→ 大锤；摸脸（眼睛/脸颊）→ 大巴掌；摸身上 → 原来那样嘿嘿笑
+        y = e.position().y() / float(max(1, self.height()))
+        if y < 0.30:
+            self.hammer_hit()
+        elif y < 0.55:
+            self.slap_face()
+        else:
+            self._jump = {'t': 0.0, 'h': 18.0, 'dur': 0.6}
+            self.say('嘿嘿，摸摸头～', 'happy', 3000)
 
     def _save_pos(self):
+        if not self.cfg:              # 预览/测试用的空实例，别把真配置写没了
+            return
         try:
             from engine import save_config
             self.cfg.setdefault('pet', {})
@@ -588,22 +700,405 @@ class PetWindow(QWidget):
     def _menu(self, gpos):
         self._build_menu().exec(gpos)
 
+    def open_log_window(self):
+        """活日志：每秒把新写的行接进来，不用每次重新打开文件"""
+        from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPlainTextEdit,
+                                       QPushButton, QCheckBox, QLabel)
+        old = getattr(self, '_logdlg', None)
+        if old is not None:
+            try:
+                old.show()
+                old.raise_()
+                old.activateWindow()
+                return
+            except Exception:
+                self._logdlg = None
+
+        path = os.path.join(ROOT, 'app.log')
+        dlg = QDialog(self)
+        dlg.setWindowTitle('运行日志 · 实时')
+        dlg.resize(780, 560)
+        dlg.setStyleSheet("""
+            QDialog { background: #fbf7ef; }
+            QLabel { color: #6b6154; font-size: 12px; }
+            QPlainTextEdit {
+                background: #2f2b26; color: #e8e0d2;
+                border: 1px solid #4a423a; border-radius: 10px;
+                font-family: Consolas, "Microsoft YaHei"; font-size: 12.5px;
+                padding: 8px; selection-background-color: #8a6a2f;
+            }
+            QPushButton {
+                background: #fff; border: 1px solid #ecdfc8; border-radius: 8px;
+                padding: 5px 14px; font-size: 13px; color: #4a423a;
+            }
+            QPushButton:hover { background: #fff8ea; border-color: #f0cd8e; }
+            QCheckBox { color: #6b6154; font-size: 12.5px; }
+        """)
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(8)
+
+        head = QHBoxLayout()
+        tip = QLabel('正在监听 app.log，新内容会自动接在后面')
+        head.addWidget(tip)
+        head.addStretch(1)
+        auto = QCheckBox('自动滚到底')
+        auto.setChecked(True)
+        head.addWidget(auto)
+        v.addLayout(head)
+
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setMaximumBlockCount(4000)      # 只留最近 4000 行，久了也不卡
+        v.addWidget(view, 1)
+
+        state = {'pos': 0}
+
+        def read_new(first=False):
+            try:
+                with open(path, 'rb') as f:
+                    if first:
+                        f.seek(0, 2)
+                        size = f.tell()
+                        f.seek(max(0, size - 120000))
+                        state['pos'] = size
+                    else:
+                        f.seek(state['pos'])
+                    data = f.read()
+                    if not first:
+                        state['pos'] = f.tell()
+                    return data.decode('utf-8', 'ignore')
+            except Exception:
+                return ''
+
+        first = read_new(True)
+        if first:
+            view.setPlainText(first)
+            view.moveCursor(QTextCursor.End)
+
+        def tick():
+            data = read_new()
+            if not data:
+                return
+            sb = view.verticalScrollBar()
+            stick = auto.isChecked() and sb.value() >= sb.maximum() - 8
+            view.moveCursor(QTextCursor.End)
+            view.insertPlainText(data)
+            if stick:
+                sb.setValue(sb.maximum())
+
+        timer = QTimer(dlg)
+        timer.setInterval(800)
+        timer.timeout.connect(tick)
+        timer.start()
+
+        foot = QHBoxLayout()
+        foot.addWidget(QLabel('日志文件：app.log'))
+        foot.addStretch(1)
+        b_open = QPushButton('打开所在文件夹')
+        b_open.clicked.connect(lambda: os.startfile(ROOT))
+        b_clear = QPushButton('清屏')
+        b_clear.setToolTip('只清这个窗口的显示，不会删日志文件')
+        b_clear.clicked.connect(view.clear)
+        b_close = QPushButton('关闭')
+        b_close.clicked.connect(dlg.close)
+        foot.addWidget(b_open)
+        foot.addWidget(b_clear)
+        foot.addWidget(b_close)
+        v.addLayout(foot)
+
+        def bye():
+            timer.stop()
+            self._logdlg = None
+
+        dlg.finished.connect(bye)
+        dlg.setAttribute(Qt.WA_DeleteOnClose, False)
+        self._logdlg = dlg
+        dlg.show()
+
+    # ------------------------------------------------------------ 更新日志
+    def open_changelog_window(self):
+        """更新日志：窗口样式跟运行日志一致，内容按版本从新到旧"""
+        from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QPlainTextEdit,
+                                       QPushButton, QLabel)
+        old = getattr(self, '_changelogdlg', None)
+        if old is not None:
+            try:
+                old.show()
+                old.raise_()
+                old.activateWindow()
+                return
+            except Exception:
+                self._changelogdlg = None
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle('更新日志')
+        dlg.resize(760, 560)
+        dlg.setStyleSheet("""
+            QDialog { background: #fbf7ef; }
+            QLabel { color: #6b6154; font-size: 12px; }
+            QPlainTextEdit {
+                background: #2f2b26; color: #e8e0d2;
+                border: 1px solid #4a423a; border-radius: 10px;
+                font-family: Consolas, "Microsoft YaHei"; font-size: 12.5px;
+                padding: 10px; selection-background-color: #8a6a2f;
+            }
+            QPushButton {
+                background: #fff; border: 1px solid #ecdfc8; border-radius: 8px;
+                padding: 5px 14px; font-size: 13px; color: #4a423a;
+            }
+            QPushButton:hover { background: #fff8ea; border-color: #f0cd8e; }
+        """)
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(14, 12, 14, 12)
+        v.setSpacing(8)
+
+        head = QHBoxLayout()
+        head.addWidget(QLabel('最近版本改了什么，按时间从新到旧'))
+        head.addStretch(1)
+        v.addLayout(head)
+
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        view.setPlainText(CHANGELOG_TEXT)
+        view.moveCursor(QTextCursor.Start)
+        v.addWidget(view, 1)
+
+        foot = QHBoxLayout()
+        try:
+            import updater
+            ver = updater.local_version()
+        except Exception:
+            ver = ''
+        foot.addWidget(QLabel(f'当前版本：v{ver}' if ver else '小疯桌宠'))
+        foot.addStretch(1)
+        b_close = QPushButton('关闭')
+        b_close.clicked.connect(dlg.close)
+        foot.addWidget(b_close)
+        v.addLayout(foot)
+
+        dlg.setAttribute(Qt.WA_DeleteOnClose, False)
+        self._changelogdlg = dlg
+        dlg.show()
+
+    # ------------------------------------------------------------ 检查更新
+    def check_update(self):
+        if self._updating:
+            self.bubble.popup('正在更新呢，等它跑完', 3000)
+            return
+        self.bubble.popup('正在检查更新…', 3000)
+
+        def job():
+            try:
+                import updater
+                info = updater.check()
+            except Exception as e:
+                info = {'ok': False, 'reason': f'检查失败：{e}'}
+            info['stage'] = 'check'
+            self.upd.emit(info)
+
+        threading.Thread(target=job, daemon=True).start()
+
+    def _on_upd(self, info):
+        from PySide6.QtWidgets import QMessageBox
+        stage = info.get('stage')
+        if stage == 'check':
+            if not info.get('ok'):
+                self.bubble.popup(info.get('reason') or '检查更新失败', 9000)
+                return
+            if not info.get('newer'):
+                self.bubble.popup(f'已是最新版本 v{info.get("current")}', 5000)
+                return
+            notes = ('\n' + info['notes']) if info.get('notes') else ''
+            ask = (f'发现新版本 v{info["version"]}（当前 v{info["current"]}）{notes}\n\n'
+                   f'只覆盖代码，名单、登录态、音色都不动。现在更新吗？')
+            if QMessageBox.question(self, '检查更新', ask,
+                                    QMessageBox.Yes | QMessageBox.No,
+                                    QMessageBox.Yes) != QMessageBox.Yes:
+                return
+            self._updating = True
+            self.bubble.popup('正在下载新版本…', 8000)
+
+            def job():
+                try:
+                    import updater
+                    p = updater.download(info)
+                    n = updater.apply_zip(p)
+                    try:
+                        os.remove(p)
+                    except Exception:
+                        pass
+                    self.upd.emit({'stage': 'done', 'version': info['version'], 'n': n})
+                except Exception as e:
+                    self.upd.emit({'stage': 'fail', 'reason': str(e)})
+
+            threading.Thread(target=job, daemon=True).start()
+        elif stage == 'done':
+            self._updating = False
+            ans = QMessageBox.question(
+                self, '更新完成',
+                f'已经更新到 v{info.get("version")}，覆盖了 {info.get("n")} 个代码文件。\n'
+                f'现在重启桌宠生效？',
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if ans == QMessageBox.Yes:
+                try:
+                    import updater
+                    updater.restart()
+                except Exception:
+                    pass
+                QApplication.instance().quit()
+        elif stage == 'fail':
+            self._updating = False
+            self.bubble.popup('更新失败：' + (info.get('reason') or '未知原因'), 10000)
+
+    # ------------------------------------------------------------ 签到自检
+    def check_sign(self):
+        self.bubble.popup('正在自检签到…', 5000)
+
+        def job():
+            try:
+                import dywin
+                info = dywin.diagnose()
+            except Exception as e:
+                info = {'androws_running': False, 'windows': [], 'picked': None, 'error': str(e)}
+            info['stage'] = 'sign'
+            self.signchk.emit(info)
+
+        threading.Thread(target=job, daemon=True).start()
+
+    def _on_signchk(self, info):
+        from PySide6.QtWidgets import QMessageBox
+        wins = info.get('windows') or []
+        picked = info.get('picked')
+        if not info.get('androws_running'):
+            title = '没找到应用宝（Androws.exe）'
+            body = '先手动打开应用宝里的抖音，停在首页，再点一次「粉丝团签到自检」。'
+        elif picked:
+            title = '认到了抖音窗口'
+            ocr = info.get('ocr') or {}
+            seen = '、'.join(k for k, v in ocr.items() if v) if ocr else ''
+            body = (f'标题：{picked.get("title") or "（空）"}\n'
+                    f'位置：{picked.get("x")},{picked.get("y")}　尺寸：{picked.get("w")}×{picked.get("h")}\n'
+                    + (f'截图里看到：{seen}\n' if seen else
+                       ('截图 OCR 没认出关键词，可能停在别的页面\n' if ocr else ''))
+                    + '截图：shots\\sign_check.png')
+        else:
+            title = '应用宝开着，但没认到抖音窗口'
+            body = f'扫到 {len(wins)} 个窗口，都不是竖屏/标题含抖音。看 shots\\sign_check.txt 里的清单。'
+        detail = '\n'.join(
+            f'{w.get("title") or "（无标题）"} | {w.get("cls")} | {w.get("w")}x{w.get("h")}'
+            f' | {"显示" if w.get("visible") else "隐藏"}'
+            for w in wins[:20]) or '（没扫到窗口）'
+        box = QMessageBox(self)
+        box.setWindowTitle('粉丝团签到自检')
+        box.setIcon(QMessageBox.Information)
+        box.setText(title)
+        box.setInformativeText(body)
+        box.setDetailedText(detail)
+        open_btn = box.addButton('打开截图文件夹', QMessageBox.ActionRole)
+        box.addButton('知道了', QMessageBox.AcceptRole)
+        box.exec()
+        if box.clickedButton() is open_btn:
+            try:
+                os.startfile(os.path.join(ROOT, 'shots'))
+            except Exception:
+                pass
+
+    def _toggle_mic(self, on):
+        v = getattr(self, 'voice', None)
+        if not v:
+            return
+        v.set_paused(not on)
+        try:
+            v.log('[语音] 麦克风接收：' + ('开' if on else '关'))
+        except Exception:
+            pass
+        self._save_voice_cfg(mic=bool(on))
+
+    def _set_mic_level(self, lv):
+        v = getattr(self, 'voice', None)
+        if not v:
+            return
+        v.set_sensitivity(lv)
+        try:
+            v.log('[语音] 灵敏度改成：' + {1: '低', 2: '中', 3: '高'}.get(int(lv), '中'))
+        except Exception:
+            pass
+        self._save_voice_cfg(mic_level=int(lv))
+
+    def _save_voice_cfg(self, **kw):
+        """把麦克风开关/灵敏度记进 config.json，下次启动照旧"""
+        try:
+            from engine import load_config, save_config
+            cfg = load_config()
+            cfg.setdefault('voice', {}).update(kw)
+            save_config(cfg)
+        except Exception as e:
+            print('[语音] 设置没存上：', e, flush=True)
+
+    # ------------------------------------------------------------ 菜单
     def _build_menu(self):
         m = QMenu()
+        m.setWindowFlags(m.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        m.setAttribute(Qt.WA_TranslucentBackground)
         m.setStyleSheet('''
-            QMenu { background: #ffffff; border: 1px solid #ffd05a; border-radius: 10px; padding: 6px; }
-            QMenu::item { padding: 7px 22px; border-radius: 6px; font-size: 13px; }
-            QMenu::item:selected { background: #fff3cf; }
-            QMenu::separator { height: 1px; background: #eeeeee; margin: 4px 8px; }
+            QMenu {
+                background: #fffdf8;
+                border: 1px solid #f0dcb4;
+                border-radius: 14px;
+                padding: 8px 6px;
+            }
+            QMenu::item {
+                padding: 9px 26px 9px 34px;
+                margin: 1px 6px;
+                border-radius: 9px;
+                font-size: 13px;
+                color: #3d352c;
+            }
+            QMenu::item:selected {
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,
+                            stop:0 #fff2d0, stop:1 #ffe9b8);
+                color: #8a5b00;
+            }
+            QMenu::item:disabled { color: #b8ab96; }
+            QMenu::separator {
+                height: 1px; background: #f1e6d2; margin: 6px 14px;
+            }
+            QMenu::right-arrow { width: 10px; height: 10px; margin-right: 10px; }
+            QMenu::icon { left: 10px; }
         ''')
-        m.addAction('状态：' + (self.engine.status if self.engine else '待机')).setEnabled(False)
+        st = self._app_state()
+        if self.engine and self.engine.status not in ('', '待机'):
+            stat = self.engine.status
+        elif st.get('linked'):
+            stat = '应用宝抖音已链接'
+        elif st.get('androws'):
+            stat = '应用宝已开，抖音未连接'
+        else:
+            stat = '待机'
+        m.addAction('状态：' + stat).setEnabled(False)
         m.addSeparator()
+        v = getattr(self, 'voice', None)
+        if v:
+            mic_on = not v.is_paused()
+            a_mic = QAction('麦克风接收：' + ('开' if mic_on else '关'), m)
+            a_mic.setCheckable(True)
+            a_mic.setChecked(mic_on)
+            a_mic.toggled.connect(self._toggle_mic)
+            m.addAction(a_mic)
+            lv_now = v.sensitivity()
+            lv_name = {1: '低', 2: '中', 3: '高'}.get(lv_now, '中')
+            sm = m.addMenu(f'麦克风灵敏度 · {lv_name}')
+            for lv, label in ((1, '低'), (2, '中'), (3, '高')):
+                x = QAction(('✓ ' if lv == lv_now else '') + label, sm)
+                x.triggered.connect(lambda _=False, L=lv: self._set_mic_level(L))
+                sm.addAction(x)
+            m.addSeparator()
         if getattr(self, 'guild', None):
             m.addAction('狮心会开播榜', lambda: self.guild.show_centered())
-            m.addAction('开/关 直播间签到', lambda: self.guild.toggle_sign_from_menu())
-        if self.engine:
-            m.addAction('立刻做粉丝团签到', lambda: self.engine.run_once('sign'))
-            m.addAction('立刻开始看播', lambda: self.engine.run_once('watch'))
+        if self.engine and st.get('linked'):
+            m.addAction('粉丝团签到', lambda: self.fan_club_sign())
+            m.addAction('粉丝团签到自检', self.check_sign)
             m.addSeparator()
             a = QAction('停止当前任务', m)
             a.triggered.connect(self._stop_task)
@@ -611,43 +1106,66 @@ class PetWindow(QWidget):
             b = QAction('恢复工作', m)
             b.triggered.connect(self._resume_task)
             m.addAction(b)
-        m.addAction('打开运行日志', lambda: os.startfile(os.path.join(ROOT, 'app.log')))
+        m.addAction('更新日志', self.open_changelog_window)
+        m.addAction('打开运行日志', self.open_log_window)
+        try:
+            import updater as _up
+            ver = _up.local_version()
+        except Exception:
+            ver = ''
+        m.addAction(f'检查更新 v{ver}' if ver else '检查更新', self.check_update)
         m.addSeparator()
         # ---- 动画 A：打钩（站街随机播 + 睡前乱序播） ----
-        am = m.addMenu('动画 · 打钩（站街/睡前播）')
+        am = m.addMenu('动画 · 打钩')
         picked = self._picked_anims()
         for key, label in ANIMS:
             a = QAction(label, am)
             if key == 'sleep':
                 a.setEnabled(False)     # 睡觉是收尾，不用勾
-                a.setText('睡觉（最后的收尾）')
+                a.setText('睡觉')
                 am.addAction(a)
                 continue
             a.setCheckable(True)
             a.setChecked(key in picked)
             if key not in self.frames:
-                a.setText(label + '（缺帧）')
+                a.setText(label + ' · 缺帧')
             a.toggled.connect(lambda on, k=key: self._toggle_anim(k, on))
             am.addAction(a)
         am.addSeparator()
-        am.addAction(f'试播一遍（{len(picked)} 个，乱序）', self.preview_pre_sleep)
+        am.addAction('试播一遍', self.preview_pre_sleep)
         am.addAction('全部取消打钩', self.clear_pre_sleep)
 
         # ---- 动画 B：演示（点一下立刻演一次） ----
         dm = m.addMenu('动画 · 单击演示')
         for key, label in ANIMS:
             if key == 'sleep':
-                dm.addAction('睡觉（走完整流程）', lambda: self.sleep_now(from_work=(self.mood == 'work')))
+                dm.addAction('睡觉', lambda: self.sleep_now(from_work=(self.mood == 'work')))
             elif key == 'work':
-                dm.addAction('干活（5 秒）', self._demo_work)
+                dm.addAction('干活', self._demo_work)
+            elif key == 'attention':
+                dm.addAction('立正', lambda: self.attention())
             elif key == 'salute':
-                dm.addAction('敬礼（立正+敬礼，3.6 秒）', lambda: self.salute())
+                dm.addAction('敬礼', lambda: self.salute())
             else:
-                a = QAction(label + ('（缺帧）' if key not in self.frames else ''), dm)
+                a = QAction(label + (' · 缺帧' if key not in self.frames else ''), dm)
                 a.triggered.connect(lambda _=False, k=key: self.demo_anim(k))
                 dm.addAction(a)
         dm.addSeparator()
+        dm.addAction('大锤砸头', self.hammer_hit)
+        dm.addAction('大巴掌扇脸', self.slap_face)
+        dm.addSeparator()
         dm.addAction('跳一下', lambda: setattr(self, '_jump', {'t': 0.0, 'h': 15.0, 'dur': 0.6}))
         m.addSeparator()
+        by = QAction('by 绝不不好色之图', m)
+        by.setEnabled(False)          # 只作署名，点不动
+        m.addAction(by)
         m.addAction('退出桌宠', QApplication.quit)
+        # 二级菜单也用同一套皮肤
+        for a in m.actions():
+            sub = a.menu()
+            if sub is not None:
+                sub.setStyleSheet(m.styleSheet())
+                sub.setWindowFlags(sub.windowFlags() | Qt.FramelessWindowHint
+                                   | Qt.NoDropShadowWindowHint)
+                sub.setAttribute(Qt.WA_TranslucentBackground)
         return m

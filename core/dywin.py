@@ -46,17 +46,16 @@ def find_douyin_window():
             return
         title = win32gui.GetWindowText(hwnd)
         cls = win32gui.GetClassName(hwnd)
-        if cls != 'Qt5152QWindowIcon':
-            return
         r = win32gui.GetWindowRect(hwnd)
         w, h = r[2] - r[0], r[3] - r[1]
         if w < 300 or h < 400:
             return
         if not win32gui.IsWindowVisible(hwnd):
             return
+        # 应用宝改版后类名可能变：只要标题写着抖音就认；没标题的退一步看竖屏比例
         if '抖音' in title:
             score = 10
-        elif h / max(w, 1) >= 1.4:
+        elif h / max(w, 1) >= 1.4 and (cls.startswith('Qt') or 'Androws' in title or not title):
             score = 5          # 竖屏手机窗口，标题可能还没刷出来
         else:
             return
@@ -65,6 +64,22 @@ def find_douyin_window():
             best = (hwnd, title, r, w, h)
     win32gui.EnumWindows(cb, None)
     return best
+
+
+def app_link_state():
+    """右键菜单/状态用：应用宝进程、抖音窗口、窗口可见，三项都认到才算「已链接」"""
+    try:
+        pids = _pids('Androws.exe')
+    except Exception:
+        pids = set()
+    pick = None
+    try:
+        pick = find_douyin_window()
+    except Exception:
+        pass
+    visible = bool(pick and win32gui.IsWindowVisible(pick[0]))
+    return {'androws': bool(pids), 'douyin': bool(pick), 'visible': visible,
+            'linked': bool(pids and pick and visible)}
 
 
 def _ensure(hwnd):
@@ -223,3 +238,62 @@ def looks_blank(img, thresh=8.0):
         return float(a.std()) < thresh
     except Exception:
         return False
+
+
+def diagnose():
+    """签到自检：把应用宝的窗口都列出来、挑中的是哪个、顺手截一张，写进 shots/ 方便排查改版"""
+    pids = _pids('Androws.exe')
+    wins = []
+
+    def cb(hwnd, _):
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            if pid not in pids:
+                return
+            title = win32gui.GetWindowText(hwnd)
+            cls = win32gui.GetClassName(hwnd)
+            r = win32gui.GetWindowRect(hwnd)
+            w, h = r[2] - r[0], r[3] - r[1]
+            if not title and not cls.startswith('Qt'):
+                return
+            wins.append({'hwnd': hwnd, 'title': title, 'cls': cls,
+                         'x': r[0], 'y': r[1], 'w': w, 'h': h,
+                         'visible': bool(win32gui.IsWindowVisible(hwnd))})
+        except Exception:
+            pass
+    try:
+        win32gui.EnumWindows(cb, None)
+    except Exception:
+        pass
+
+    info = {'when': time.strftime('%Y-%m-%d %H:%M:%S'),
+            'androws_running': bool(pids), 'pids': sorted(pids),
+            'windows': wins, 'picked': None, 'shot': '', 'error': ''}
+    pick = find_douyin_window()
+    if pick:
+        hwnd, title, rect, w, h = pick
+        info['picked'] = {'title': title, 'x': rect[0], 'y': rect[1], 'w': w, 'h': h}
+        try:
+            os.makedirs(SHOT_DIR, exist_ok=True)
+            p = os.path.join(SHOT_DIR, 'sign_check.png')
+            capture(hwnd, p)
+            info['shot'] = p
+        except Exception as e:
+            info['error'] = f'截图失败：{e}'
+        # 顺手 OCR 一下：能看到「签到 / 粉丝团」这类字样，说明界面识别这条路还通
+        try:
+            from ocr_ui import grab as _grab
+            _, scr = _grab(hwnd)
+            if scr:
+                kws = ('签到', '粉丝团', '打卡', '我的钱包', '编辑主页', '获赞', '直播')
+                info['ocr'] = {k: scr.has(k) for k in kws}
+                info['ocr_texts'] = scr.texts()[:40]
+        except Exception as e:
+            info['ocr_error'] = str(e)
+    try:
+        os.makedirs(SHOT_DIR, exist_ok=True)
+        with open(os.path.join(SHOT_DIR, 'sign_check.txt'), 'w', encoding='utf-8') as f:
+            json.dump(info, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    return info

@@ -6,6 +6,7 @@
 一开播就用疯少的音色喊一声。
 """
 import os
+import json
 import re
 import threading
 import time
@@ -20,6 +21,10 @@ import web_guild
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AVATAR_DIR = os.path.join(ROOT, 'assets', 'guild_avatars')
 os.makedirs(AVATAR_DIR, exist_ok=True)
+
+# 开播统计先关着（等上了服务器、数据能 24 小时采了再打开）
+# 打开 = True：按钮出现、行里显示「本月 xx h」
+SHOW_STATS = False
 
 
 class AvatarLabel(QLabel):
@@ -99,17 +104,56 @@ class GuildWindow(QWidget):
 
     # ---------------------------------------------------------------- UI
     def _build(self):
+        self.setStyleSheet("""
+            GuildWindow { background: #fbf7ef; }
+            QLabel { color: #3d352c; }
+            QPushButton {
+                background: #ffffff; border: 1px solid #ecdfc8; border-radius: 9px;
+                padding: 6px 13px; font-size: 13px; color: #4a423a;
+            }
+            QPushButton:hover { background: #fff8ea; border-color: #f0cd8e; }
+            QPushButton:pressed { background: #fdf0d8; }
+            QLineEdit {
+                background: #ffffff; border: 1px solid #ecdfc8; border-radius: 9px;
+                padding: 7px 12px; font-size: 13px; color: #3d352c;
+                selection-background-color: #ffd98a;
+            }
+            QLineEdit:focus { border-color: #f0b64a; }
+            QScrollArea { background: transparent; border: none; }
+            QScrollBar:vertical { background: transparent; width: 9px; margin: 2px 2px 2px 0; }
+            QScrollBar::handle:vertical {
+                background: #e4d5b8; border-radius: 4px; min-height: 36px;
+            }
+            QScrollBar::handle:vertical:hover { background: #d8c39c; }
+            QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+            QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+        """)
         v = QVBoxLayout(self)
-        v.setContentsMargins(14, 12, 14, 12)
-        v.setSpacing(8)
+        v.setContentsMargins(16, 14, 16, 12)
+        v.setSpacing(10)
 
         head = QHBoxLayout()
-        t = QLabel('🦁 狮心会 · 开播榜')
-        t.setStyleSheet('font-size:18px;font-weight:600;')
-        head.addWidget(t)
+        logo = QLabel()
+        logo.setFixedSize(34, 34)
+        logo.setStyleSheet('background:qlineargradient(x1:0,y1:0,x2:1,y2:1,'
+                           'stop:0 #ffd97a,stop:1 #f2a01a);border-radius:10px;'
+                           'font-size:19px;')
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setText('🦁')
+        head.addWidget(logo)
+        head.addSpacing(2)
+        tbox = QVBoxLayout()
+        tbox.setSpacing(0)
+        t = QLabel('狮心会 · 开播榜')
+        t.setStyleSheet('font-size:17px;font-weight:700;color:#2d2926;letter-spacing:.5px;')
+        tbox.addWidget(t)
+        sub = QLabel('置顶 → 直播中 → 粉丝数')
+        sub.setStyleSheet('font-size:11px;color:#b3a58e;')
+        tbox.addWidget(sub)
+        head.addLayout(tbox)
         head.addStretch(1)
         self.status = QLabel('')
-        self.status.setStyleSheet('color:#888;font-size:12px;')
+        self.status.setStyleSheet('color:#9c8e79;font-size:12px;')
         head.addWidget(self.status)
         v.addLayout(head)
 
@@ -139,10 +183,21 @@ class GuildWindow(QWidget):
         self._style_grab()
         bar.addWidget(self.btn_grab)
         bar.addStretch(1)
+        self.btn_stats = QPushButton('📊 开播统计')
+        self.btn_stats.setCursor(Qt.PointingHandCursor)
+        self.btn_stats.setToolTip('看看每个主播这个月播了多久')
+        self.btn_stats.clicked.connect(self.open_stats)
+        self.btn_stats.setVisible(SHOW_STATS)      # 先藏起来
+        bar.addWidget(self.btn_stats)
         self.btn_add = QPushButton('＋ 添加主播')
-        self.btn_add.setStyleSheet('QPushButton{background:#1a9c4a;color:#fff;border:none;'
-                                   'border-radius:6px;padding:5px 12px;font-weight:600;}'
-                                   'QPushButton:hover{background:#158a41;}')
+        self.btn_add.setCursor(Qt.PointingHandCursor)
+        self.btn_add.setStyleSheet(
+            'QPushButton{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,'
+            'stop:0 #ffc94d,stop:1 #f0a71c);color:#5a3f06;border:none;border-radius:9px;'
+            'padding:6px 15px;font-weight:700;font-size:13px;}'
+            'QPushButton:hover{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,'
+            'stop:0 #ffd469,stop:1 #f5b02f);}'
+            'QPushButton:pressed{background:#e69a10;}')
         self.btn_add.clicked.connect(self.open_add_dialog)
         bar.addWidget(self.btn_add)
         v.addLayout(bar)
@@ -195,6 +250,7 @@ class GuildWindow(QWidget):
         return sorted(ms, key=key)
 
     def _rebuild(self):
+        self._month_cache = None
         # 清空
         while self.host_v.count():
             it = self.host_v.takeAt(0)
@@ -214,7 +270,8 @@ class GuildWindow(QWidget):
         self.host_v.addStretch(1)
         n_live = sum(1 for m in members if self._live_of(m['name']))
         self.foot.setText(f'共 {len(members)} 位 · 正在播 {n_live} 位 · '
-                          f'上次检测 {time.strftime("%H:%M:%S", time.localtime(self.last_check)) if self.last_check else "还没查"}')
+                          f'上次检测 {time.strftime("%H:%M:%S", time.localtime(self.last_check)) if self.last_check else "还没查"}'
+                          f'　·　by 绝不不好色之图')
         if not self._watching:       # 看播中，界面别处刷新不要覆盖进度
             self.status.setText('正在查…' if self._busy else '')
 
@@ -224,6 +281,50 @@ class GuildWindow(QWidget):
         s = re.sub(r'[^\u4e00-\u9fa5A-Za-z0-9]', '', name or '')
         s = re.sub(r'[（(][^)）]*[)）]', '', s)
         return s.lower()
+
+    def _stats_file(self):
+        try:
+            import live_monitor
+            with open(live_monitor.STATS, encoding='utf-8') as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    def _monitor_month(self):
+        """live_stats.json 里本月的 {名字: 分钟}"""
+        d = self._stats_file()
+        month = time.strftime('%Y-%m')
+        out = {}
+        for day, mp in (d.get('days') or {}).items():
+            if not str(day).startswith(month):
+                continue
+            for n, v in (mp or {}).items():
+                out[n] = out.get(n, 0) + float(v or 0)
+        return out
+
+    def _monitor_today(self):
+        d = self._stats_file()
+        return (d.get('days') or {}).get(time.strftime('%Y-%m-%d'), {}) or {}
+
+    @staticmethod
+    def _fuzzy_get(mp, name):
+        """名单里的名字和监控抓到的名字可能差个表情/公会名，模糊对一下"""
+        if name in mp:
+            return mp[name]
+        a = GuildWindow._mkey(name)
+        if not a:
+            return 0
+        for k, v in mp.items():
+            b = GuildWindow._mkey(k)
+            if b and (a == b or a in b or b in a):
+                return v
+        return 0
+
+    def _mins_for(self, name):
+        mp = getattr(self, '_month_cache', None)
+        if mp is None:
+            mp = self._month_cache = self._monitor_month()
+        return float(self._fuzzy_get(mp, name) or 0)
 
     def _live_of(self, name):
         k = self._mkey(name)
@@ -396,12 +497,15 @@ class GuildWindow(QWidget):
 
     def _row(self, m):
         w = QFrame()
-        w.setStyleSheet('QFrame{background:#fafafa;border-radius:8px;}')
+        w.setObjectName('rowCard')
+        w.setStyleSheet(
+            '#rowCard{background:#ffffff;border:1px solid #f3e9d7;border-radius:12px;}'
+            '#rowCard:hover{background:#fffdf6;border-color:#f2d8a6;}')
         w.setContextMenuPolicy(Qt.CustomContextMenu)
         w.customContextMenuRequested.connect(lambda pos, mm=m, ww=w: self._row_menu(mm, ww, pos))
         h = QHBoxLayout(w)
-        h.setContentsMargins(8, 6, 8, 6)
-        h.setSpacing(8)
+        h.setContentsMargins(10, 8, 12, 8)
+        h.setSpacing(10)
 
         # 铃铛：点一下才问要不要开播提醒
         on = bool(m.get('notify'))
@@ -410,14 +514,15 @@ class GuildWindow(QWidget):
         bell.setCursor(Qt.PointingHandCursor)
         bell.setToolTip('开播时语音提醒我' if not on else '已开启，点一下可取消')
         bell.setStyleSheet(
-            'QPushButton{border:none;border-radius:15px;font-size:16px;background:%s;}'
-            % ('#ffe9ef' if on else '#f0f0f0'))
+            'QPushButton{border:none;border-radius:15px;font-size:15px;background:%s;}'
+            'QPushButton:hover{background:%s;}'
+            % (('#fff0d6' if on else '#f6f3ec'), ('#ffe3ae' if on else '#efe9dc')))
         bell.clicked.connect(lambda _, mm=m: self._ask_notify(mm))
         h.addWidget(bell)
 
         av = AvatarLabel(lambda mm=m: self.open_live(mm))
         av.setFixedSize(44, 44)
-        av.setStyleSheet('background:#e8e8e8;border-radius:22px;')
+        av.setStyleSheet('background:#f2eee6;border-radius:22px;border:2px solid #f7ecd6;')
         av.setScaledContents(True)
         av.setCursor(Qt.PointingHandCursor)
         av.setToolTip('双击进直播间')
@@ -443,12 +548,13 @@ class GuildWindow(QWidget):
         parts = []
         fans = int(m.get('fans') or 0)
         parts.append(f'{fans/10000:.1f}万粉' if fans >= 10000 else f'{fans}粉')
-        d1, dm = web_guild.fans_delta(m)
-        if m.get('hist') and len(m['hist']) >= 2:
-            if d1 > 0:
-                parts.append(f'<span style="color:#1a9c4a;">↑{d1:,}</span>')
-            elif d1 < 0:
-                parts.append(f'<span style="color:#e0245e;">↓{abs(d1):,}</span>')
+        d1, dm, gap = web_guild.fans_delta(m)
+        if d1:
+            color = '#1a9c4a' if d1 > 0 else '#e0245e'
+            arrow = '↑' if d1 > 0 else '↓'
+            extra = (f'<span style="color:#9aa0a6;font-size:10px;">·{gap}天</span>'
+                     if gap and gap > 1 else '')
+            parts.append(f'<span style="color:{color};">{arrow}{abs(d1):,}</span>{extra}')
         if dm:
             arrow = '↑' if dm > 0 else '↓'
             color = '#1a9c4a' if dm > 0 else '#e0245e'
@@ -457,10 +563,15 @@ class GuildWindow(QWidget):
                          f'<span style="color:{color};">{arrow}{val}</span>')
         else:
             parts.append('<span style="color:#c9ccd1;">月—</span>')
+        if SHOW_STATS:
+            mins = self._mins_for(m['name'])
+            if mins >= 6:                  # 不足 6 分钟先不显示，免得一排 0.0h
+                parts.append(f'<span style="color:#c08a1e;">本月 {mins/60:.1f}h</span>')
         sub = QLabel('　'.join(parts))
         sub.setTextFormat(Qt.RichText)
         sub.setStyleSheet('color:#9aa0a6;font-size:11px;')
-        sub.setToolTip('↑/↓ 是跟昨天比；「月—」表示还没攒够两个月的数据，跨月后自动出现')
+        sub.setToolTip('↑/↓ 是跟昨天比；隔了几天没开机就标「N天」（那是这几天的总和）；'
+                       '「月—」表示还没攒够两个月的数据，跨月后自动出现')
         col.addWidget(sub)
         h.addLayout(col, 1)
 
@@ -489,10 +600,13 @@ class GuildWindow(QWidget):
 
         live_title = self._live_of(m['name'])
         st = QLabel('● 直播中' if live_title is not None else '○ 未开播')
-        st.setFixedWidth(62)
-        st.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        st.setStyleSheet('color:#e0245e;font-weight:600;font-size:12px;' if live_title is not None
-                         else 'color:#bbb;font-size:12px;')
+        st.setAlignment(Qt.AlignCenter)
+        st.setFixedHeight(24)
+        if live_title is not None:
+            st.setStyleSheet('background:#fff0f3;color:#e0245e;font-weight:700;font-size:11.5px;'
+                             'border:1px solid #ffd0da;border-radius:9px;padding:1px 9px;')
+        else:
+            st.setStyleSheet('color:#c0b8a9;font-size:11.5px;padding:1px 9px;')
         h.addWidget(st)
 
         rm = QPushButton('×')
@@ -596,7 +710,9 @@ class GuildWindow(QWidget):
                     tgt = t
                     break
             if tgt is None:
-                keep.append(dict(m))
+                # 必须放引用：界面上每一行拿的就是这个 dict，复制一份会导致
+                # 右键置顶/开播提醒改到副本上，存盘和重画都看不到变化
+                keep.append(m)
                 continue
             # 合并：先来的为准，缺的用后来的补
             if not tgt.get('sec_uid') and su:
@@ -653,7 +769,7 @@ class GuildWindow(QWidget):
                     tgt['name'] = m.get('name') or tgt.get('name')
                     tgt['notify'] = bool(m.get('notify'))
                     tgt['pin'] = bool(m.get('pin'))
-                    for kk in ('fans', 'uid', 'avatar', 'sec_uid', 'web_rid', 'watched_day'):
+                    for kk in ('fans', 'uid', 'avatar', 'sec_uid', 'web_rid', 'watched_day', 'live_min'):
                         if m.get(kk):
                             tgt[kk] = m[kk]
                     if m.get('hist'):
@@ -742,7 +858,8 @@ class GuildWindow(QWidget):
 
     def _remove(self, m):
         key = self._k(m)
-        self.data['members'] = [x for x in self.data.get('members', []) if x is not m]
+        self.data['members'] = [x for x in self.data.get('members', [])
+                                if x is not m and self._k(x) != key]
         try:
             disk = web_guild.load()
             disk['members'] = [x for x in disk.get('members', []) if self._k(x) != key]
@@ -751,6 +868,120 @@ class GuildWindow(QWidget):
         except Exception:
             self._save()
         self._rebuild()
+
+    def open_stats(self):
+        """本月开播时长排行"""
+        from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
+                                       QScrollArea, QWidget, QFrame, QPushButton)
+        month = time.strftime('%Y-%m')
+        mp = self._monitor_month()
+        today_map = self._monitor_today()
+        rows = []
+        for m in self.data.get('members', []):
+            nm = m.get('name') or ''
+            mins = float(self._fuzzy_get(mp, nm) or 0)
+            if mins >= 1:
+                rows.append((mins, m, float(self._fuzzy_get(today_map, nm) or 0)))
+        rows.sort(key=lambda x: -x[0])
+        top = rows[0][0] if rows else 1
+        sampled = bool(self._stats_file().get('updated'))
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle('开播统计')
+        dlg.resize(470, 580)
+        dlg.setStyleSheet("""
+            QDialog { background: #fbf7ef; }
+            QLabel { color: #3d352c; }
+            QScrollArea { background: transparent; border: none; }
+            QScrollBar:vertical { background: transparent; width: 9px; }
+            QScrollBar::handle:vertical { background: #e4d5b8; border-radius: 4px; min-height: 36px; }
+            QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+        """)
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(18, 16, 18, 14)
+        v.setSpacing(10)
+
+        t = QLabel('开播统计')
+        t.setStyleSheet('font-size:17px;font-weight:700;')
+        v.addWidget(t)
+        sub = QLabel(f'{month} · 共 {len(rows)} 位主播有记录')
+        sub.setStyleSheet('color:#b3a58e;font-size:12px;')
+        v.addWidget(sub)
+
+        sc = QScrollArea()
+        sc.setWidgetResizable(True)
+        sc.setFrameShape(QFrame.NoFrame)
+        host = QWidget()
+        hv = QVBoxLayout(host)
+        hv.setContentsMargins(0, 0, 6, 0)
+        hv.setSpacing(8)
+
+        if not rows:
+            tip = QLabel('这个月还没有数据。\n独立监控每分钟记一笔，攒够一分钟才会出现在这里。')
+            tip.setAlignment(Qt.AlignCenter)
+            tip.setStyleSheet('color:#b3a58e;font-size:13px;padding:40px 0;')
+            hv.addWidget(tip)
+
+        for i, (mins, m, tmin) in enumerate(rows, 1):
+            card = QFrame()
+            card.setStyleSheet('QFrame{background:#fff;border:1px solid #f3e9d7;border-radius:10px;}')
+            cv = QVBoxLayout(card)
+            cv.setContentsMargins(12, 9, 12, 10)
+            cv.setSpacing(5)
+            line = QHBoxLayout()
+            line.setSpacing(8)
+            rank = QLabel(str(i))
+            rank.setFixedWidth(18)
+            rank.setStyleSheet('color:#c9a227;font-weight:700;font-size:12px;')
+            line.addWidget(rank)
+            nm = QLabel(self._esc(m.get('name') or ''))
+            nm.setStyleSheet('font-size:13.5px;font-weight:600;')
+            line.addWidget(nm)
+            line.addStretch(1)
+            if self._live_of(m.get('name') or ''):
+                dot = QLabel('● 在播')
+                dot.setStyleSheet('color:#e0245e;font-size:11px;font-weight:700;')
+                line.addWidget(dot)
+            hm = QLabel(f'{int(mins)//60} 小时 {int(mins)%60} 分')
+            hm.setStyleSheet('color:#8a6a2f;font-size:12.5px;font-weight:600;')
+            line.addWidget(hm)
+            cv.addLayout(line)
+            extra = QHBoxLayout()
+            extra.setContentsMargins(26, 0, 0, 0)
+            dt = QLabel(f'今日 {int(tmin)//60} 小时 {int(tmin)%60} 分')
+            dt.setStyleSheet('color:#b3a58e;font-size:11.5px;')
+            extra.addWidget(dt)
+            extra.addStretch(1)
+            cv.addLayout(extra)
+
+            barw = max(4, int(380 * mins / top))
+            wrap = QFrame()
+            wrap.setFixedHeight(6)
+            wrap.setStyleSheet('QFrame{background:#f5eee0;border-radius:3px;}')
+            bar = QFrame(wrap)
+            bar.setGeometry(0, 0, barw, 6)
+            bar.setStyleSheet('QFrame{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,'
+                              'stop:0 #ffd470,stop:1 #f2a01a);border-radius:3px;}')
+            cv.addWidget(wrap)
+            hv.addWidget(card)
+
+        hv.addStretch(1)
+        sc.setWidget(host)
+        v.addWidget(sc, 1)
+
+        total = sum(x[0] for x in rows)
+        foot = QLabel(f'合计 {int(total)//60} 小时 {int(total)%60} 分　·　'
+                      f'每分钟采样，误差 ≤1 分钟；电脑关机期间不计')
+        foot.setStyleSheet('color:#b3a58e;font-size:11.5px;')
+        v.addWidget(foot)
+
+        from PySide6.QtWidgets import QDialogButtonBox
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.button(QDialogButtonBox.Close).setText('关闭')
+        bb.rejected.connect(dlg.reject)
+        bb.accepted.connect(dlg.accept)
+        v.addWidget(bb)
+        dlg.exec()
 
     def _set_status(self, text):
         try:
@@ -776,9 +1007,28 @@ class GuildWindow(QWidget):
         from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QLabel as _L)
         dlg = QDialog(self)
         dlg.setWindowTitle('添加主播')
-        dlg.setMinimumWidth(360)
+        dlg.setMinimumWidth(380)
+        dlg.setStyleSheet("""
+            QDialog { background: #fbf7ef; }
+            QLabel { color: #5f5648; font-size: 13px; }
+            QLineEdit {
+                background: #fff; border: 1px solid #ecdfc8; border-radius: 9px;
+                padding: 8px 12px; font-size: 13px;
+            }
+            QLineEdit:focus { border-color: #f0b64a; }
+            QPushButton {
+                background: #fff; border: 1px solid #ecdfc8; border-radius: 9px;
+                padding: 6px 18px; font-size: 13px; min-width: 64px;
+            }
+            QPushButton:hover { background: #fff8ea; border-color: #f0cd8e; }
+            QPushButton:default {
+                background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #ffc94d,stop:1 #f0a71c);
+                border: none; color: #5a3f06; font-weight: 700;
+            }
+        """)
         form = QFormLayout(dlg)
-        form.setSpacing(8)
+        form.setContentsMargins(20, 18, 20, 16)
+        form.setSpacing(10)
         n_in = QLineEdit()
         n_in.setPlaceholderText('主播名字，可以先不填')
         i_in = QLineEdit()
@@ -1017,6 +1267,26 @@ class GuildWindow(QWidget):
     def check_live(self):
         if self._busy:
             return
+        # 独立监控在跑：直接读它的结果，别两个进程抢同一个 Chrome
+        try:
+            import live_monitor
+            if live_monitor.alive():
+                self._busy = True
+                self.status.setText('正在查开播…')
+
+                def read():
+                    names = []
+                    try:
+                        with open(live_monitor.STATS, encoding='utf-8') as f:
+                            names = list((json.load(f).get('live') or {}).keys())
+                    except Exception:
+                        names = []
+                    self.sig.live_done.emit({n: '直播中' for n in names})
+
+                threading.Thread(target=read, daemon=True).start()
+                return
+        except Exception:
+            pass
         # 没人订阅提醒时不必每分钟都查，5 分钟一次就够看状态
         self._tick = getattr(self, '_tick', 0) + 1
         has_notify = any(m.get('notify') for m in self.data.get('members', []))
@@ -1041,9 +1311,29 @@ class GuildWindow(QWidget):
 
     def _on_live_done(self, new_map):
         old = self.live_map
+        prev_check = self.last_check
+        now_ts = time.time()
         self.live_map = new_map
-        self.last_check = time.time()
+        self.last_check = now_ts
         self._busy = False
+
+        # 攒每月开播时长：独立监控没跑的时候才自己攒（两边都记会翻倍）
+        try:
+            import live_monitor
+            monitor_on = live_monitor.alive()
+        except Exception:
+            monitor_on = False
+        if prev_check and not monitor_on:
+            gap = (now_ts - prev_check) / 60.0
+            if 0 < gap <= 30:                      # 超过 30 分钟说明机器睡过，不计
+                month = time.strftime('%Y-%m')
+                for m in self.data.get('members', []):
+                    nm = m.get('name')
+                    if nm and self._live_of_in(nm, old) and self._live_of_in(nm, new_map):
+                        lm = m.get('live_min') or {}
+                        lm[month] = round(float(lm.get(month, 0) or 0) + gap, 1)
+                        m['live_min'] = lm
+
         self._rebuild()
         # 新开播 + 勾了通知 -> 喊一嗓子
         for m in self.data.get('members', []):

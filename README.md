@@ -27,7 +27,7 @@
 - 多个主播同时开播按榜单顺序挨个看，看完的在 ID 后面标「今日已看」
 - 看播期间顺手点福袋（网页版直播间大多没有福袋入口，有就点，没有就跳过）
 
-**粉丝团签到（走 App）**
+**粉丝团签到**
 
 这块是唯一需要应用宝里那个抖音 App 的路子：找窗口、截图、OCR 定位按钮。不装应用宝不影响其它所有功能。
 
@@ -62,6 +62,26 @@ python main.py
 pwsh -File build_share.ps1
 # 产物：dist\小疯桌宠-<日期>\ 和同名 .zip
 ```
+
+## 自动更新
+
+右键桌宠 →「检查更新」，更新器会读取仓库根目录的 `version.json`，只下载并覆盖代码文件：
+
+- 会更新：`main.py`、`VERSION`、`core/`、`tools/`
+- 不会动：`config.json`、`lionheart.json`、登录态 / cookies、`assets/`、`runtime/`、`models/`
+
+下载后会先校验 SHA256，确认没被截断再覆盖；更新完成提示重启。
+
+发布新版本时：
+
+```powershell
+# 1. 改 VERSION
+# 2. 生成 code-v<版本>.zip + version.json
+python build_update.py "这次改了什么"
+# 3. 提交并推送 version.json、code-v<版本>.zip
+```
+
+更新源默认走 jsDelivr，失败会自动换 GitHub raw 和加速代理。
 
 ## 目录
 

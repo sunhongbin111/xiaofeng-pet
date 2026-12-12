@@ -50,6 +50,7 @@ COMMANDS = [
     ('live',     ('巡检', '寻检', '寻见', '谁开播', '开播没有', '看看开播')),
     ('watch',    ('看播', '看直播', '去直播间', '看二十分钟')),
     ('hangout',  ('福袋', '挂机', '抢福袋', '守着')),
+    ('salute',   ('敬礼', '敬个礼', '进礼', '敬里', '敬立')),
 ]
 
 
@@ -59,13 +60,13 @@ MISSING_IN_MODEL = {
     '小疯', '出了', '杵列', '睡了', '困了', '停一下', '接着干',
     '签个到', '签到了', '签豆', '签动', '签道', '钱到', '千到', '前到', '打咖', '签卡',
     '寻检', '寻见', '谁开播', '开播没有', '看看开播', '看播', '看直播',
-    '去直播间', '看二十分钟', '抢福袋', '守着',
+    '去直播间', '看二十分钟', '抢福袋', '守着', '敬个礼', '进礼', '敬里', '敬立',
 }
 
 # 词表核心只留最常用的几条命令。词越少，词格竞争越轻：
 # 之前 57 个词的时候，说「小风」会被听成「下班」，「别动」「出击」这类还会被
 # 环境音误触出来
-CORE_VOCAB = ('签到', '打卡', '睡觉', '暂停', '继续', '开工', '退出', '巡检', '福袋', '挂机')
+CORE_VOCAB = ('签到', '打卡', '睡觉', '暂停', '继续', '开工', '退出', '巡检', '福袋', '挂机', '敬礼')
 
 # 听力度阈值（词级置信度的最小值）
 CONF_WAKE = 0.20     # 叫名字 / 喊「出列」：误触发只是多应一声，宽松点
@@ -125,6 +126,9 @@ class Voice:
         self._peak = 0
         self._warned = False
         self._n = 0
+        self._paused = False       # 麦克风接收开关
+        self._sens = 2             # 1 低 / 2 中 / 3 高
+        self.min_peak = MIN_PEAK
 
     # ------------------------------------------------------------ 生命周期
     def start(self):
@@ -145,6 +149,30 @@ class Voice:
     def mute(self, seconds):
         """静音一小段：自己刚说的话别被麦克风收回来"""
         self._mute_until = max(self._mute_until, time.time() + seconds)
+
+    def set_paused(self, flag):
+        """麦克风接收开关：关掉后照样收流，但一律不认，也不报「没声音」"""
+        self._paused = bool(flag)
+        self._peak = 0
+        self.level = 0
+        self._n = 1
+        if not self._paused:
+            self._warned = False
+
+    def is_paused(self):
+        return bool(getattr(self, '_paused', False))
+
+    def set_sensitivity(self, level):
+        """灵敏度：1 低（要大声）/ 2 中（默认）/ 3 高（小声也听）"""
+        try:
+            lv = int(level)
+        except Exception:
+            lv = 2
+        self._sens = lv if lv in (1, 2, 3) else 2
+        self.min_peak = {1: 400, 2: MIN_PEAK, 3: 100}[self._sens]
+
+    def sensitivity(self):
+        return int(getattr(self, '_sens', 2))
 
     def is_awake(self):
         return time.time() < self._active_until
@@ -180,7 +208,10 @@ class Voice:
             rec = KaldiRecognizer(model, SAMPLE_RATE)
             rec.SetWords(False)
         self.ok = True
-        self.log('[语音] 听筒已开，等你说「小疯同学」')
+        if self._paused:
+            self.log('[语音] 麦克风接收是关着的（右键菜单里能打开），先不收音')
+        else:
+            self.log('[语音] 听筒已开，等你说「小疯同学」')
 
         try:
             native = int(sd.query_devices(self.device, 'input')['default_samplerate'] or 48000)
@@ -190,6 +221,8 @@ class Voice:
 
         def callback(indata, frames, t, status):
             try:
+                if self._paused:
+                    return
                 a = _to16k(indata, native)
                 self._n += 1
                 try:
@@ -249,7 +282,7 @@ class Voice:
         if not text:
             return
         # 这一段声音太轻（气声 / 远处杂音）：当没听见
-        if peak < MIN_PEAK:
+        if peak < getattr(self, 'min_peak', MIN_PEAK):
             return
         # 词级置信度：取最小的那个，最难听清的一个词决定整句可不可信
         ws = obj.get('result') or []

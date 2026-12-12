@@ -21,3 +21,4 @@ run_err.txt
 __pycache__/
 *.pyc
 *.pyd
+group_notify_state.json

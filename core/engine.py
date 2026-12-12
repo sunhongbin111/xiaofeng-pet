@@ -141,6 +141,10 @@ class Engine(threading.Thread):
     # ---------------------------------------------------------- 主循环
     def run(self):
         self.log('引擎启动')
+        if not self.cfg.get('app', {}).get('enabled', False):
+            self.log('应用宝自动化已关闭（app.enabled=false），只保留网页功能')
+            self.set_status('待机')
+            return
         self.say('我上线啦，抖音的事交给我～', 'wave')
         while not self._stop:
             try:
@@ -196,6 +200,10 @@ class Engine(threading.Thread):
 
     # ---------------------------------------------------------- 各任务
     def _app(self):
+        # 应用宝那套（旧 App 自动化）默认关闭，绝不自动跑；
+        # 只有你右键手动点「粉丝团签到（钱包）」时，_manual 才放行这一次
+        if not self.cfg.get('app', {}).get('enabled', False) and not self._manual:
+            return None
         # 打不开抖音就别每 30 秒撞一次、也别一直弹气泡；但你手动点的要立刻照做
         if not self._manual and time.time() - self._app_fail_at < 600:
             return None
@@ -213,7 +221,7 @@ class Engine(threading.Thread):
         return hwnd
 
     def do_daily_sign(self):
-        if not self.cfg.get('tasks', {}).get('sign', True):
+        if not self._manual and not self.cfg.get('tasks', {}).get('sign', True):
             return
         self.busy = True
         try:

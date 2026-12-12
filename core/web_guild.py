@@ -42,6 +42,37 @@ CARD_JS = r"""
 
 PID_FILE = os.path.join(ROOT, '.chrome.pid')
 
+# 能跑调试端口的 Chromium 系浏览器。Windows 自带 Edge，别人电脑上没装 Chrome 也能直接用。
+BROWSERS = [
+    ('Chrome', [
+        os.path.expandvars(r'%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe'),
+        r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+        r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+    ], '.chrome_dy'),
+    ('Edge', [
+        os.path.expandvars(r'%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe'),
+        os.path.expandvars(r'%ProgramFiles%\Microsoft\Edge\Application\msedge.exe'),
+        os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe'),
+    ], '.edge_dy'),
+]
+
+
+def _pick_browser():
+    """挑一个浏览器：已经登录过（档案目录存在）的优先，其次 Chrome，最后 Windows 自带的 Edge"""
+    found = []
+    for name, cands, prof in BROWSERS:
+        exe = next((p for p in cands if os.path.exists(p)), None)
+        if exe:
+            pdir = os.path.join(ROOT, prof)
+            found.append((name, exe, pdir, os.path.isdir(pdir)))
+    if not found:
+        return None
+    for item in found:
+        if item[3]:
+            return item
+    return found[0]
+
+
 
 def _hide_chrome_windows():
     """把后台 Chrome 的窗口整个藏起来（任务栏上就不显示了，页面照样在跑）"""
@@ -76,7 +107,7 @@ def _hide_chrome_windows():
 
 
 def _ensure_chrome():
-    """后台那个带调试端口的 Chrome 得活着，被关了就在这里悄悄拉起来（无窗口）"""
+    """后台那个带调试端口的浏览器得活着，被关了就在这里悄悄拉起来（无窗口）"""
     import subprocess
     import urllib.request
     try:
@@ -85,28 +116,28 @@ def _ensure_chrome():
         return True
     except Exception:
         pass
-    cands = [
-        os.path.expandvars(r'%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe'),
-        r'C:\Program Files\Google\Chrome\Application\chrome.exe',
-        r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
-    ]
-    exe = next((p for p in cands if os.path.exists(p)), None)
-    if not exe:
+    pick = _pick_browser()
+    if not pick:
         return False
+    name, exe, profile, _ = pick
+    args = [exe, '--remote-debugging-port=9333',
+            f'--user-data-dir={profile}',
+            '--no-first-run', '--no-default-browser-check',
+            '--mute-audio',
+            '--autoplay-policy=no-user-gesture-required',
+            '--window-position=-3200,-3200',
+            '--window-size=1200,860',
+            '--disable-backgrounding-occluded-windows',
+            '--disable-renderer-backgrounding',
+            '--disable-background-timer-throttling',
+            '--hide-crash-restore-bubble',
+            '--disable-session-crashed-bubble']
+    if name == 'Edge':
+        # Edge 的首次运行向导、同步提示会弹窗，压掉
+        args.append('--disable-features=msEdgeFirstRunExperience,msEdgeSplashScreen,msEdgeSidebarV2')
+    args.append('https://www.douyin.com/')
     try:
-        proc = subprocess.Popen([exe, '--remote-debugging-port=9333',
-                                 f'--user-data-dir={os.path.join(ROOT, ".chrome_dy")}',
-                                 '--no-first-run', '--no-default-browser-check',
-                                 '--mute-audio',
-                                 '--autoplay-policy=no-user-gesture-required',
-                                 '--window-position=-3200,-3200',
-                                 '--window-size=1200,860',
-                                 '--disable-backgrounding-occluded-windows',
-                                 '--disable-renderer-backgrounding',
-                                 '--disable-background-timer-throttling',
-                                 '--hide-crash-restore-bubble',
-                                 '--disable-session-crashed-bubble',
-                                 'https://www.douyin.com/'])
+        proc = subprocess.Popen(args)
         open(PID_FILE, 'w').write(str(proc.pid))
     except Exception:
         return False
@@ -188,16 +219,28 @@ def live_now():
         p = _page()
         try:
             p.goto('https://live.douyin.com/', wait=8)
-            txt = p.js(LIVE_JS) or ''
+            # 「我的关注」区是异步渲染的，清过缓存后首屏经常要十几秒才出来
+            txt = ''
+            deadline = time.time() + 25
+            while time.time() < deadline:
+                txt = p.js(LIVE_JS) or ''
+                if '我的关注' in txt and '直播中' in txt:
+                    break
+                time.sleep(1.5)
         finally:
             p.close()
-    # 「我的关注」区：一行名字一行「直播中」
-    names = []
+    labels = {'直播中', '我的关注', '关注', '推荐', '精选', '直播', '朋友', '全部'}
     lines = [l.strip() for l in txt.split('\n') if l.strip()]
+    names = []
     for i, l in enumerate(lines):
-        if l == '直播中' and i > 0:
-            names.append(lines[i - 1])
-    return names
+        if l != '直播中':
+            continue
+        # 名字可能在「直播中」上面，也可能在下面，两边都看一眼
+        for j in (i + 1, i - 1):
+            if 0 <= j < len(lines) and lines[j] not in labels:
+                names.append(lines[j])
+                break
+    return list(dict.fromkeys(names))
 
 
 def load():
@@ -428,8 +471,10 @@ def today():
     return time.strftime('%Y-%m-%d')
 
 
-def note_fans(m, fans=None):
-    """记一条粉丝数历史（每天一条，覆盖当天）；顺便给出今日/本月变化"""
+def note_fans(m, fans=None, exact=True):
+    """记一条粉丝数历史（每天一条，覆盖当天）；顺便给出今日/本月变化
+
+    exact=False 表示这个数是「4.2万」这类四舍五入来的，不能拿来算涨跌"""
     if fans is None:
         fans = int(m.get('fans') or 0)
     if not fans:
@@ -438,19 +483,30 @@ def note_fans(m, fans=None):
     d = today()
     if hist and hist[-1].get('d') == d:
         hist[-1]['fans'] = int(fans)
+        hist[-1]['x'] = 1 if exact else 0
     else:
-        hist.append({'d': d, 'fans': int(fans)})
+        hist.append({'d': d, 'fans': int(fans), 'x': 1 if exact else 0})
     del hist[:-90]                       # 只留 90 天
     m['fans'] = int(fans)
 
 
 def fans_delta(m):
-    """(今日变化, 本月对比上月)"""
+    """(今日变化, 本月对比上月, 隔了几天)
+
+    只有两次都是精确值（接口给的，不是「4.2万」凑出来的）才算涨跌；
+    隔了好几天没开机时，变化量是那几天的总和，界面会标上「N天」。"""
     hist = m.get('hist') or []
+    day_d, gap = None, None
     if len(hist) >= 2:
-        today_d = hist[-1]['fans'] - hist[-2]['fans']
-    else:
-        today_d = 0
+        a, b = hist[-2], hist[-1]
+        try:
+            da = time.mktime(time.strptime(a['d'], '%Y-%m-%d'))
+            db = time.mktime(time.strptime(b['d'], '%Y-%m-%d'))
+            gap = int(round((db - da) / 86400))
+        except Exception:
+            gap = None
+        if gap and gap >= 1 and a.get('x') and b.get('x'):
+            day_d = int(b['fans']) - int(a['fans'])
     # 按月汇总：最后一天的每月值
     per_month = {}
     for h in hist:
@@ -460,7 +516,7 @@ def fans_delta(m):
         month_d = per_month[months[-1]] - per_month[months[-2]]
     else:
         month_d = None
-    return today_d, month_d
+    return day_d, month_d, gap
 
 
 def refresh_members(keyword='狮心会'):

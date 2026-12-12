@@ -29,7 +29,8 @@ class Bridge(QObject):
     liveSig = Signal(str)
     redpacketSig = Signal(str)
     pausedSig = Signal(bool)
-    saluteSig = Signal(str)      # 点名应答（立正敬礼）
+    saluteSig = Signal(str)      # 敬礼应答（只有这里喊 99412）
+    attentionSig = Signal(str)   # 立正（不喊）
     workSig = Signal(bool)       # 执行任务时切工作动画
     sleepSig = Signal(bool)      # 睡觉指令，参数=是不是从工作中被打断
     signSleepSig = Signal(str)   # 签到干完 -> 说这句 -> 进睡觉动画
@@ -52,6 +53,27 @@ def main():
     pet = PetWindow(engine=None, cfg=cfg)
     bridge = Bridge()
 
+    # 开播监控独立进程：桌宠关掉它也继续每分钟记一笔，统计才准
+    def _ensure_monitor():
+        try:
+            sys.path.insert(0, os.path.join(HERE, 'core'))
+            import live_monitor
+            if live_monitor.alive():
+                return
+            import subprocess
+            subprocess.Popen([os.path.join(HERE, 'runtime', 'pythonw.exe'),
+                              os.path.join(HERE, 'core', 'live_monitor.py')],
+                             cwd=HERE, creationflags=0x08000000)   # CREATE_NO_WINDOW
+        except Exception as e:
+            print('[monitor] 启动失败', e)
+
+    from PySide6.QtCore import QTimer as _QT
+    _QT.singleShot(8000, _ensure_monitor)
+    _mon = _QT()
+    _mon.setInterval(45000)          # 监控挂了 45 秒内自己补起来
+    _mon.timeout.connect(_ensure_monitor)
+    _mon.start()
+
     bridge.saySig.connect(lambda text, mood, ms: pet.say(text, mood, ms))
     bridge.liveSig.connect(lambda name: (
         pet.say(f'{name} 开播了！', 'shout', 12000),
@@ -60,6 +82,7 @@ def main():
     bridge.redpacketSig.connect(lambda t: pet.set_mood('hongbao', 2500))
     bridge.pausedSig.connect(lambda p: pet.say('停手了' if p else '继续工作', 'wave', 3000))
     bridge.saluteSig.connect(lambda t: pet.salute(t))
+    bridge.attentionSig.connect(lambda t: pet.attention(t))
     bridge.workSig.connect(lambda on: pet.set_work(on))
     bridge.sleepSig.connect(lambda busy: pet.sleep_now(from_work=busy))
     bridge.signSleepSig.connect(lambda t: pet.sleep_with(t))
@@ -88,9 +111,12 @@ def main():
             except Exception:
                 pass
 
+        # 引擎常驻，菜单里的「粉丝团签到（钱包）」才能用；
+        # 但 app.enabled=false 时绝不 start()，不会自己跑任何 App 任务
         eng = engine_mod.Engine(on_event=on_event)
         pet.engine = eng
-        eng.start()
+        if cfg.get('app', {}).get('enabled', False):
+            eng.start()
 
     pet.show()
     pet.raise_()
@@ -113,8 +139,8 @@ def main():
                 print(line, flush=True)
 
             def _wake():
-                # 跟小爱同学一样：只应一声「我在！」，然后安静等命令
-                bridge.saluteSig.emit('我在！')
+                # 被叫到先立正（不喊 99412），然后安静等命令
+                bridge.attentionSig.emit('我在')
 
             _said = {'at': 0.0}
 
@@ -144,22 +170,37 @@ def main():
                     if eng:
                         eng.hard_stop()      # 睡觉=停手，别留个任务在背后偷偷点
                     bridge.sleepSig.emit(busy)
+                elif cmd == 'salute':
+                    # 只有「敬礼」才喊 99412；被叫名字只是立正
+                    bridge.saluteSig.emit('99412，到！')
                 elif cmd == 'sign':
                     # 「签到」这句话由 voice.replies 已经播过了，别再说一遍
+                    if not eng:
+                        bridge.saySig.emit('应用宝签到已经停了，用开播榜里的直播间签到', 'sleep', 5000)
+                        return
                     import time as _t
                     if _t.time() - _said['at'] > 3:
                         bridge.saySig.emit('小疯去干活了！', 'attention', 4000)
                     if eng:
                         eng.run_once('sign')
                 elif cmd == 'live':
+                    if not eng:
+                        bridge.saySig.emit('应用宝巡检已经停了，开播榜会自己看', 'sleep', 5000)
+                        return
                     bridge.saySig.emit('收到，去巡开播', 'attention', 4000)
                     if eng:
                         eng.run_once('live')
                 elif cmd == 'watch':
+                    if not eng:
+                        bridge.saySig.emit('应用宝看播已经停了，用开播榜里的签到', 'sleep', 5000)
+                        return
                     bridge.saySig.emit('收到，去看播', 'attention', 4000)
                     if eng:
                         eng.run_once('watch')
                 elif cmd == 'hangout':
+                    if not eng:
+                        bridge.saySig.emit('应用宝挂机已经停了', 'sleep', 5000)
+                        return
                     bridge.saySig.emit('收到，去挂着抢福袋', 'attention', 4000)
                     if eng:
                         eng.run_once('hangout')
@@ -178,12 +219,21 @@ def main():
                           log=_vlog,
                           device=vcfg.get('device'),
                           model_dir=vcfg.get('model_dir'))
+            try:
+                voice.set_paused(not bool(vcfg.get('mic', True)))   # 上次关掉的，这次还是关着
+                voice.set_sensitivity(vcfg.get('mic_level', 2))
+            except Exception:
+                pass
             voice.start()
             pet.voice = voice
         except Exception as e:
             print('[voice] 启动失败：', e)
 
     icon_path = os.path.join(HERE, 'assets', 'frames', 'idle.png')
+    app_icon_path = os.path.join(HERE, 'assets', 'icon.ico')
+    if os.path.exists(app_icon_path):
+        icon = QIcon(app_icon_path)
+        app.setWindowIcon(icon)          # 任务栏、Alt+Tab 都用这张
 
     # ---------------- 狮心会开播榜（后台每分钟静默查开播，不碰抖音 App）----------------
     def _guild_live(name, title=''):
@@ -203,9 +253,8 @@ def main():
     tm = QMenu()
     tm.addAction('显示/隐藏桌宠', lambda: pet.setVisible(not pet.isVisible()))
     tm.addAction('狮心会开播榜', lambda: guild.show_centered())
+    tm.addAction('开/关 直播间签到', lambda: guild.toggle_sign_from_menu())
     if eng:
-        tm.addAction('立刻粉丝团签到', lambda: eng.run_once('sign'))
-        tm.addAction('开/关 直播间签到', lambda: guild.toggle_sign_from_menu())
         tm.addAction('停止当前任务', lambda: eng and eng.hard_stop())
     tm.addSeparator()
     tm.addAction('退出', app.quit)

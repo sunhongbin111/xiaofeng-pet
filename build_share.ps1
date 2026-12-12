@@ -14,9 +14,13 @@ New-Item -ItemType Directory -Path (Join-Path $src 'dist') -Force | Out-Null
 
 Write-Host '[1/5] 复制程序代码和素材…'
 Copy-Item (Join-Path $src 'main.py') $dist
+Copy-Item (Join-Path $src 'VERSION') $dist          # 检查更新用的版本号
 Copy-Item (Join-Path $src 'core') $dist -Recurse
 Copy-Item (Join-Path $src 'tools') $dist -Recurse
 Copy-Item (Join-Path $src 'assets') $dist -Recurse
+if (Test-Path (Join-Path $src '小疯桌宠.exe')) {
+    Copy-Item (Join-Path $src '小疯桌宠.exe') $dist      # 双击就能开，带图标
+}
 # 工具脚本里的探测/测试文件不必带，只留运行需要的
 Get-ChildItem (Join-Path $dist 'tools') -Filter 'test_*.py' -ErrorAction SilentlyContinue | Remove-Item -Force
 Get-ChildItem (Join-Path $dist 'tools') -Filter 'probe_*.py' -ErrorAction SilentlyContinue | Remove-Item -Force
