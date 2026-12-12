@@ -296,6 +296,7 @@ def load():
 
 def save(d):
     """原子写，避免刷新到一半断电/被杀进程把主播数据库写坏。"""
+    os.makedirs(os.path.dirname(DATA), exist_ok=True)
     tmp = DATA + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(d, f, ensure_ascii=False, indent=1)
