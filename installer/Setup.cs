@@ -37,7 +37,7 @@ public class SetupForm : Form
     private const string Repo = "sunhongbin111/xiaofeng-pet";
     private const string RawBase = "https://raw.githubusercontent.com/" + Repo + "/main";
     private const string JsBase = "https://cdn.jsdelivr.net/gh/" + Repo + "@main";
-    private const string GiteeBase = "https://gitee.com/" + Repo + "/raw/main";
+    private const string GiteeBase = "https://gitee.com/shb123001/xiaofeng-pet-mirror/raw/main";
 
     private TextBox txtPath;
     private ComboBox cboSource;

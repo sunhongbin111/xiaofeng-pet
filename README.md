@@ -23,8 +23,8 @@
 
 ### 国内下载
 
-- Gitee 镜像：仓库根目录的 `installer.json` 和 Release 附件（配置好镜像后可用）
-- 夸克网盘：安装器里的「夸克网盘下载」，下载 zip 后选「本地安装包」
+- Gitee 镜像：`https://gitee.com/shb123001/xiaofeng-pet-mirror`，代码和自动更新可用
+- 夸克网盘：`https://pan.quark.cn/s/7174fc693d59?pwd=9MWB`，下载 zip 后选「本地安装包」
 - GitHub 加速：安装器默认走 `gh-proxy`，不需要能直连 GitHub
 
 ## 目录结构
