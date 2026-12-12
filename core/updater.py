@@ -81,11 +81,11 @@ def _bases(cfg):
     if gitee:
         add(f'https://gitee.com/{gitee}/raw/{branch}')
 
-    # 3) GitHub 的几条线路
+    # 3) GitHub 的几条线路：raw/代理优先，jsDelivr 放最后（它有缓存，可能还是旧清单）
     if repo:
-        add(f'https://cdn.jsdelivr.net/gh/{repo}@{branch}')
         add(f'https://raw.githubusercontent.com/{repo}/{branch}')
         add(f'https://gh-proxy.com/https://raw.githubusercontent.com/{repo}/{branch}')
+        add(f'https://cdn.jsdelivr.net/gh/{repo}@{branch}')
     return out
 
 
