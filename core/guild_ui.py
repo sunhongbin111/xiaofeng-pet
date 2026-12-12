@@ -835,7 +835,7 @@ class GuildWindow(QWidget):
 
     def _voice_worker(self):
         import subprocess
-        py = os.path.join(ROOT, 'voice_env', 'Scripts', 'python.exe')
+        py = os.path.join(ROOT, 'dev', 'voice_env', 'Scripts', 'python.exe')
         script = os.path.join(ROOT, 'tools', 'gen_live_lines.py')
         while True:
             short, text = self._voice_q.get()

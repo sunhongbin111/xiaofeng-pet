@@ -16,6 +16,10 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ADB = os.path.join(HERE, 'tools', 'platform-tools', 'adb.exe')
 if not os.path.isfile(ADB):
     ADB = 'adb'
+try:
+    from app_paths import SHOT_DIR
+except Exception:
+    SHOT_DIR = os.path.join(HERE, 'shots')
 
 SERIAL = ''
 _real = None          # 真机截图尺寸 (w, h)
@@ -134,7 +138,7 @@ def capture(hwnd=None, path=None):
 
 
 def shot(tag='now'):
-    path = os.path.join(HERE, 'shots', f'adb_{tag}.png')
+    path = os.path.join(SHOT_DIR, f'adb_{tag}.png')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     capture(None, path)
     return path

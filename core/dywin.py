@@ -8,7 +8,10 @@ from PIL import Image
 IS_ADB = False
 user32 = ctypes.windll.user32
 ADB_PATHS = [r'E:\腾讯应用宝\Androws\Application\5.10.8100.6910\adb.exe']
-SHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'shots')
+try:
+    from app_paths import SHOT_DIR
+except Exception:
+    SHOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'shots')
 
 
 def _pids(name):

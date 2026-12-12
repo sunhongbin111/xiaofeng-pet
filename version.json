@@ -1,6 +1,6 @@
 {
   "version": "1.0.4",
-  "notes": "新增更新日志窗口；完善粉丝团签到和状态检测。",
+  "notes": "新增安装器；目录结构整理；进程名改为 xiaofengpet；支持 Gitee/自定义镜像。",
   "code": "code-v1.0.4.zip",
-  "sha256": "3c695b7a5fd6b4b96d24011589ec78b927d02bcfabd2478ed390ad16a2d5f901"
+  "sha256": "4abb4538798baa385d9b94cff76d7e687689df8dd3d24a890a072a0895acce82"
 }

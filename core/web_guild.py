@@ -15,7 +15,13 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 
-DATA = os.path.join(ROOT, 'lionheart.json')
+try:
+    from app_paths import data as _data, CHROME_DIR as _CHROME_DIR
+except Exception:
+    _data = lambda n: os.path.join(ROOT, n)
+    _CHROME_DIR = os.path.join(ROOT, 'data', 'chrome_profiles')
+
+DATA = _data('lionheart.json')
 
 # 后台只有一个 Chrome 页面，所有网页操作必须排队，不然会互相把页面导航走
 _WEB = threading.RLock()
@@ -40,7 +46,7 @@ CARD_JS = r"""
 """
 
 
-PID_FILE = os.path.join(ROOT, '.chrome.pid')
+PID_FILE = _data('.chrome.pid')
 
 # 能跑调试端口的 Chromium 系浏览器。Windows 自带 Edge，别人电脑上没装 Chrome 也能直接用。
 BROWSERS = [
@@ -48,12 +54,12 @@ BROWSERS = [
         os.path.expandvars(r'%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe'),
         r'C:\Program Files\Google\Chrome\Application\chrome.exe',
         r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
-    ], '.chrome_dy'),
+    ], 'chrome'),
     ('Edge', [
         os.path.expandvars(r'%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe'),
         os.path.expandvars(r'%ProgramFiles%\Microsoft\Edge\Application\msedge.exe'),
         os.path.expandvars(r'%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe'),
-    ], '.edge_dy'),
+    ], 'edge'),
 ]
 
 
@@ -63,7 +69,7 @@ def _pick_browser():
     for name, cands, prof in BROWSERS:
         exe = next((p for p in cands if os.path.exists(p)), None)
         if exe:
-            pdir = os.path.join(ROOT, prof)
+            pdir = os.path.join(_CHROME_DIR, prof)
             found.append((name, exe, pdir, os.path.isdir(pdir)))
     if not found:
         return None

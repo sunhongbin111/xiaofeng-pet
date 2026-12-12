@@ -14,10 +14,16 @@ import atexit
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'core'), os.path.join(ROOT, 'tools')]
 
-STATS = os.path.join(ROOT, 'live_stats.json')
-HB = os.path.join(ROOT, '.monitor.hb')
-PID = os.path.join(ROOT, '.monitor.pid')
-LOG = os.path.join(ROOT, 'monitor.log')
+try:
+    from app_paths import data as _data, log as _log
+except Exception:
+    _data = lambda n: os.path.join(ROOT, n)
+    _log = lambda n: os.path.join(ROOT, n)
+
+STATS = _data('live_stats.json')
+HB = _data('.monitor.hb')
+PID = _data('.monitor.pid')
+LOG = _log('monitor.log')
 
 SAMPLE_SECONDS = 60
 MAX_SESSIONS = 30          # 每个人留最近 30 场

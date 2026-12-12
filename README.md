@@ -1,112 +1,106 @@
-# 小疯桌宠 · 狮心会开播榜
+# 小疯桌宠
 
-一个 Windows 桌面宠物，专门伺候抖音：会趴在你桌面上站岗、敬礼、睡觉翻身，也能帮你盯主播开播、自动进直播间挂灯牌。
+一个 Windows 桌面宠物，兼抖音直播管家：开播榜、直播间签到、粉丝团签到、语音唤醒、动画互动。
 
-形象和动画是「小疯」，业务是「抖音直播间」，两件事合在一个 exe 里。
+形象是「小疯」，业务是抖音直播间，两件事合在一个程序里。
 
-## 它能干什么
+## 安装
 
-**桌面上那只是活的**
+### 方式一：安装器（推荐）
 
-- 站街待机时会自己随机演一段：立正、敬礼、挥手、开心、喊话、收红包、发呆、干活
-- 晚上会自己走到床边，把睡前动画乱序播一遍再躺下，睡觉会翻身
-- 右键菜单两级：一级管「打钩」（哪些动画在站街时随机播），一级管「单击演示」（点一下看效果）
-- 先喊一声「小疯同学」，它应你之后才开始听你说话，不会一直偷听
+双击 `小疯桌宠安装器.exe`：
 
-**开播榜**
+1. 选择安装目录（默认 `%LOCALAPPDATA%\XiaoFengPet`，可以装到 D 盘）
+2. 选择下载线路：国内加速 / GitHub / Gitee / 本地安装包
+3. 勾选「创建桌面快捷方式」，点「开始安装」
+4. 安装完自动启动
 
-- 按 `置顶 → 直播中 → 粉丝数降序` 排序，右键可以置顶/取消置顶
-- 每行显示头像、昵称、`@抖音号`、粉丝数、昨日涨跌（绿色↑/红色↓）、月度对比、曾用名（可手动删）
-- 添加主播只要填名字或抖音号，一个也行，后台自动补全头像、粉丝数、直播间号
-- 双击头像直接跳进直播间
-- 点铃铛 🔔 后弹确认，确认了才会开语音提醒：主播一开播就用语音播报「XXX 开播了」
+安装包约 500 MB，自带 Python 运行环境、PySide6、OpenCV、语音识别模型，**不需要另装 Python**。
 
-**直播间签到**
+### 方式二：绿色包
 
-- 勾上之后，打过铃铛的主播一开播就自动静音进直播间，挂满 20 分钟拿粉丝团灯牌，挂完自动关掉页面
-- 多个主播同时开播按榜单顺序挨个看，看完的在 ID 后面标「今日已看」
-- 看播期间顺手点福袋（网页版直播间大多没有福袋入口，有就点，没有就跳过）
+下载 `XiaoFengPet-<版本>.zip`，解压到任意目录，双击 `小疯桌宠.exe`。
 
-**粉丝团签到**
+### 国内下载
 
-这块是唯一需要应用宝里那个抖音 App 的路子：找窗口、截图、OCR 定位按钮。不装应用宝不影响其它所有功能。
+- Gitee 镜像：仓库根目录的 `installer.json` 和 Release 附件（配置好镜像后可用）
+- 夸克网盘：安装器里的「夸克网盘下载」，下载 zip 后选「本地安装包」
+- GitHub 加速：安装器默认走 `gh-proxy`，不需要能直连 GitHub
 
-## 直接用它
+## 目录结构
 
-去 [Releases](../../releases) 下载 `小疯桌宠-*.zip`（约 465 MB，解压后约 1 GB）。
-
-里面自带 Python 运行时和语音识别模型，**解压就能跑，不用装 Python**。
-
-1. 解压到一个**路径不含特殊字符**的目录
-2. 双击 `启动桌宠.bat`
-3. 第一次用要先扫码登录抖音网页（后台会拉起一个看不见的 Chrome，跟着提示扫一次就行）
-4. 开播榜里「＋ 添加主播」，填名字或抖音号
-
-需要电脑装了 Chrome（后台用的是它，窗口完全隐藏，不占任务栏）。
-
-## 从源码跑
-
-```powershell
-# 需要 Python 3.11+，建议 3.13
-pip install PySide6 pillow numpy opencv-python-headless pywin32 rapidocr-onnxruntime vosk websocket-client
-
-# 语音识别模型（65 MB），放到 models/vosk-model-small-cn-0.22
-# https://alphacephei.com/vosk/models  ->  vosk-model-small-cn-0.22.zip
-
-python main.py
+```
+小疯桌宠/
+├─ 小疯桌宠.exe          启动器
+├─ 小疯桌宠安装器.exe    安装器
+├─ main.py               程序入口
+├─ VERSION               版本号
+├─ core/                 业务代码
+├─ tools/                网页/CDP/语音生成工具
+├─ assets/               动画帧、音色、图标
+├─ bin/                  ffmpeg 等外部工具
+├─ launcher/             启动器源码
+├─ models/               语音识别模型
+├─ runtime/              自带 Python 运行时
+├─ data/                 配置、名单、签到记录、浏览器登录档案
+│  ├─ config.json
+│  ├─ lionheart.json
+│  ├─ live_stats.json
+│  ├─ state.json
+│  └─ chrome_profiles/
+├─ logs/                 app.log、monitor.log
+├─ docs/                 使用说明、截图
+├─ scripts/              启动、开机自启、语音生成
+├─ backup/               手工备份
+└─ 启动桌宠.bat
 ```
 
-自己打包成绿色版发给别人：
+`data/` 是唯一需要备份的目录；升级只覆盖代码，不动 `data/`。
 
-```powershell
-pwsh -File build_share.ps1
-# 产物：dist\小疯桌宠-<日期>\ 和同名 .zip
-```
+## 功能
+
+- **开播榜**：按粉丝数排序，置顶 > 直播中 > 粉丝数；双击头像进直播间
+- **直播间签到**：打铃铛的主播开播后静音进直播间，挂满 20 分钟拿灯牌
+- **粉丝团签到**：右键菜单，走应用宝里的抖音 App；不装应用宝不影响其它功能
+- **语音唤醒**：喊「小疯同学」立正，再说「签到 / 看播 / 敬礼 / 睡觉 / 退出」
+- **动画**：右键「动画 · 打钩」选择站街随机动画，「单击演示」单独看效果
+- **检查更新**：右键「检查更新」，只下载代码包，校验 SHA256 后覆盖 `main.py / VERSION / core / tools`
 
 ## 自动更新
 
-右键桌宠 →「检查更新」，更新器会读取仓库根目录的 `version.json`，只下载并覆盖代码文件：
+更新器读取 `data/config.json` 的 `update` 配置，按顺序尝试：
 
-- 会更新：`main.py`、`VERSION`、`core/`、`tools/`
-- 不会动：`config.json`、`lionheart.json`、登录态 / cookies、`assets/`、`runtime/`、`models/`
+1. `update.base` / `update.mirrors`（自定义静态地址，可接 Gitee Pages、对象存储、夸克直链）
+2. `update.gitee`（Gitee 仓库，国内）
+3. `update.repo`（GitHub：jsDelivr → raw → gh-proxy）
 
-下载后会先校验 SHA256，确认没被截断再覆盖；更新完成提示重启。
-
-发布新版本时：
+发布新版本：
 
 ```powershell
 # 1. 改 VERSION
 # 2. 生成 code-v<版本>.zip + version.json
-python build_update.py "这次改了什么"
-# 3. 提交并推送 version.json、code-v<版本>.zip
+python build_update.py "这次新增了什么"
+# 3. 提交并推送到 GitHub/Gitee
 ```
 
-更新源默认走 jsDelivr，失败会自动换 GitHub raw 和加速代理。
+## 从源码运行
 
-## 目录
+```powershell
+# Python 3.11+，建议 3.13
+pip install PySide6 pillow numpy opencv-python-headless pywin32 rapidocr-onnxruntime vosk websocket-client
 
-```
-main.py              入口，托盘、单实例锁
-core/pet_ui.py       桌宠窗口、动画状态机、右键菜单
-core/voice.py        vosk 语音唤醒（喊「小疯同学」）
-core/tts.py          语音播报（有克隆音色用克隆，没有退回 Windows SAPI）
-core/guild_ui.py     开播榜窗口、签到队列、右键菜单
-core/web_guild.py    抖音网页接口（搜索、资料、开播检测）
-core/watch_live.py   直播间挂机（静音、计时、抢福袋）
-core/dywin.py        找应用宝里的抖音窗口
-core/ocr_ui.py       截图 + OCR 找按钮坐标
-tools/web.py         CDP 封装，连无窗口 Chrome
-assets/frames/       动画帧
-assets/voice/        预生成的播报语音
+python main.py
 ```
 
-## 几个坑，写下来省得再踩
+语音模型放到 `models/vosk-model-small-cn-0.22`，下载地址：https://alphacephei.com/vosk/models
 
-- **vosk 打不开中文路径**。模型放在 `D:\我的桌宠\models\...` 会直接报 `does not contain model files`，看起来像文件缺失，其实是路径编码问题。代码里会自动把模型复制到 `%LOCALAPPDATA%\XiaoFengPet\vosk` 再用。
-- **Chrome 的 cookie 不能跨机复制**。`--user-data-dir` 里的登录态是 DPAPI 按「本机+账户」加密的，换电脑必须重新扫码。
-- **置顶和排序不要按名字去重**。名单里可能有好几个昵称都叫「狮心」的不同主播，去重得按 `sec_uid`。
-- **网页版直播间没有福袋**。福袋是 App 端功能，网页侧只保留了「有就点、没有静默跳过」的兜底。
+## 打包
+
+```powershell
+pwsh -File scripts/build_release.ps1
+# 产物：release\小疯桌宠-<版本>\ 和 release\XiaoFengPet-<版本>.zip
+```
 
 ## 许可
 
-MIT
+MIT License，见 `LICENSE`。

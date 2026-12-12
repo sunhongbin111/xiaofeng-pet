@@ -22,8 +22,12 @@ import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+try:
+    from app_paths import data as _data
+except Exception:
+    _data = lambda n: os.path.join(ROOT, n)
 VERSION_FILE = os.path.join(ROOT, 'VERSION')
-CONFIG_FILE = os.path.join(ROOT, 'config.json')
+CONFIG_FILE = _data('config.json')
 
 
 def local_version():
@@ -43,16 +47,45 @@ def _update_cfg():
 
 
 def _bases(cfg):
-    """按顺序试：自定义 base → jsDelivr → GitHub raw → 加速代理"""
+    """按顺序试：自定义 base / 国内镜像 → jsDelivr → GitHub raw → 加速代理
+
+    配置示例：
+      "update": {
+        "repo": "sunhongbin111/xiaofeng-pet",
+        "branch": "main",
+        "gitee": "sunhongbin111/xiaofeng-pet",
+        "mirrors": ["https://example.com/xiaofeng"]
+      }
+    """
     repo = (cfg.get('repo') or '').strip().strip('/')
     branch = (cfg.get('branch') or 'main').strip() or 'main'
     out = []
-    if cfg.get('base'):
-        out.append(str(cfg['base']).rstrip('/'))
+
+    def add(u):
+        u = str(u or '').strip().rstrip('/')
+        if u and u not in out:
+            out.append(u)
+
+    # 1) 自己填的完整 base，可以是 Quark/对象存储/Gitee Pages 等任意静态地址
+    for u in (cfg.get('base'), cfg.get('mirror')):
+        if isinstance(u, (list, tuple)):
+            for x in u:
+                add(x)
+        else:
+            add(u)
+    for u in (cfg.get('mirrors') or []):
+        add(u)
+
+    # 2) Gitee 仓库（国内，不需要 GitHub）
+    gitee = (cfg.get('gitee') or '').strip().strip('/')
+    if gitee:
+        add(f'https://gitee.com/{gitee}/raw/{branch}')
+
+    # 3) GitHub 的几条线路
     if repo:
-        out.append(f'https://cdn.jsdelivr.net/gh/{repo}@{branch}')
-        out.append(f'https://raw.githubusercontent.com/{repo}/{branch}')
-        out.append(f'https://gh-proxy.com/https://raw.githubusercontent.com/{repo}/{branch}')
+        add(f'https://cdn.jsdelivr.net/gh/{repo}@{branch}')
+        add(f'https://raw.githubusercontent.com/{repo}/{branch}')
+        add(f'https://gh-proxy.com/https://raw.githubusercontent.com/{repo}/{branch}')
     return out
 
 
@@ -76,7 +109,7 @@ def check():
     bases = _bases(cfg)
     if not bases:
         return {'ok': False,
-                'reason': '还没配更新源：在 config.json 的 update.repo 里填「用户名/仓库名」，例如 xiaofeng/xiaofeng-pet'}
+                'reason': '还没配更新源：在 data/config.json 的 update.repo 或 update.gitee 里填仓库名'}
     last = ''
     for base in bases:
         try:
@@ -123,7 +156,8 @@ def _safe_targets(names, prefix):
         parts = rel.split('/')
         if rel.startswith('/') or '..' in parts or ':' in parts[0]:
             raise RuntimeError(f'包里有可疑路径：{n}')
-        if rel in ('main.py', 'VERSION') or rel.startswith('core/') or rel.startswith('tools/'):
+        if rel in ('main.py', 'VERSION', '小疯桌宠.exe', 'runtime/xiaofengpet.exe') \
+                or rel.startswith('core/') or rel.startswith('tools/'):
             out.append((n, rel))
     return out
 

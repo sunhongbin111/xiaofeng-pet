@@ -15,6 +15,11 @@ from PySide6.QtWidgets import (QWidget, QLabel, QMenu, QVBoxLayout, QApplication
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAME_DIR = os.path.join(ROOT, 'assets', 'frames')
+try:
+    from app_paths import log as _log, SHOT_DIR
+except Exception:
+    _log = lambda n: os.path.join(ROOT, n)
+    SHOT_DIR = os.path.join(ROOT, 'shots')
 
 # 动画清单：(键名, 菜单里显示的名字)。缺帧的也列出来，选上去只播待机
 ANIMS = [
@@ -34,6 +39,8 @@ CHANGELOG_TEXT = """小疯桌宠 · 更新日志
 
 v1.0.4
 · 新增「更新日志」窗口：右键 → 更新日志，按版本查看新增功能。
+· 新增安装器，支持自定义安装目录和国内下载线路。
+· 桌宠进程名改为 xiaofengpet，任务管理器里可直接找到。
 
 v1.0.3
 · 新增「粉丝团签到」：检测到应用宝抖音时才显示，只签灯牌亮着的主播。
@@ -714,7 +721,7 @@ class PetWindow(QWidget):
             except Exception:
                 self._logdlg = None
 
-        path = os.path.join(ROOT, 'app.log')
+        path = _log('app.log')
         dlg = QDialog(self)
         dlg.setWindowTitle('运行日志 · 实时')
         dlg.resize(780, 560)
@@ -981,10 +988,10 @@ class PetWindow(QWidget):
                     f'位置：{picked.get("x")},{picked.get("y")}　尺寸：{picked.get("w")}×{picked.get("h")}\n'
                     + (f'截图里看到：{seen}\n' if seen else
                        ('截图 OCR 没认出关键词，可能停在别的页面\n' if ocr else ''))
-                    + '截图：shots\\sign_check.png')
+                    + '截图：docs\\screenshots\\sign_check.png')
         else:
             title = '应用宝开着，但没认到抖音窗口'
-            body = f'扫到 {len(wins)} 个窗口，都不是竖屏/标题含抖音。看 shots\\sign_check.txt 里的清单。'
+            body = f'扫到 {len(wins)} 个窗口，都不是竖屏/标题含抖音。看 docs\\screenshots\\sign_check.txt 里的清单。'
         detail = '\n'.join(
             f'{w.get("title") or "（无标题）"} | {w.get("cls")} | {w.get("w")}x{w.get("h")}'
             f' | {"显示" if w.get("visible") else "隐藏"}'
@@ -1000,7 +1007,7 @@ class PetWindow(QWidget):
         box.exec()
         if box.clickedButton() is open_btn:
             try:
-                os.startfile(os.path.join(ROOT, 'shots'))
+                os.startfile(SHOT_DIR)
             except Exception:
                 pass
 

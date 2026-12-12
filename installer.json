@@ -1,0 +1,12 @@
+{
+  "version": "1.0.4",
+  "package": "XiaoFengPet-1.0.4.zip",
+  "sha256": "b083aacf046ab47a6997ce05615031b3fcd6ca6dc4d4f70fde570890e1369d82",
+  "size": 540918926,
+  "sources": {
+    "github": "https://github.com/sunhongbin111/xiaofeng-pet/releases/download/v1.0.4/XiaoFengPet-1.0.4.zip",
+    "ghproxy": "https://gh-proxy.com/https://github.com/sunhongbin111/xiaofeng-pet/releases/download/v1.0.4/XiaoFengPet-1.0.4.zip",
+    "gitee": ""
+  },
+  "quark": ""
+}

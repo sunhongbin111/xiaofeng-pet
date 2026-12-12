@@ -9,9 +9,14 @@ import ocr_ui
 import dywin
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CONFIG_PATH = os.path.join(ROOT, 'config.json')
-STATE_PATH = os.path.join(ROOT, 'state.json')
-LOG_PATH = os.path.join(ROOT, 'app.log')
+try:
+    from app_paths import data as _data, log as _log
+except Exception:
+    _data = lambda n: os.path.join(ROOT, n)
+    _log = lambda n: os.path.join(ROOT, n)
+CONFIG_PATH = _data('config.json')
+STATE_PATH = _data('state.json')
+LOG_PATH = _log('app.log')
 
 
 def load_config():

@@ -13,6 +13,12 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'core'))
 
+try:
+    from app_paths import data as _data, log as _log
+except Exception:
+    _data = lambda n: os.path.join(HERE, n)
+    _log = lambda n: os.path.join(HERE, n)
+
 from PySide6.QtCore import Qt, QTimer, QObject, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
@@ -41,7 +47,7 @@ def main():
 
     # 单实例：重复双击不会再开一个
     from PySide6.QtCore import QLockFile
-    lock = QLockFile(os.path.join(HERE, '.pet.lock'))
+    lock = QLockFile(_data('.pet.lock'))
     lock.setStaleLockTime(0)
     if not lock.tryLock(100):
         return
@@ -61,7 +67,10 @@ def main():
             if live_monitor.alive():
                 return
             import subprocess
-            subprocess.Popen([os.path.join(HERE, 'runtime', 'pythonw.exe'),
+            exe = os.path.join(HERE, 'runtime', 'xiaofengpet.exe')
+            if not os.path.exists(exe):
+                exe = os.path.join(HERE, 'runtime', 'pythonw.exe')
+            subprocess.Popen([exe,
                               os.path.join(HERE, 'core', 'live_monitor.py')],
                              cwd=HERE, creationflags=0x08000000)   # CREATE_NO_WINDOW
         except Exception as e:
@@ -132,7 +141,7 @@ def main():
             def _vlog(msg):
                 line = f'[{datetime.datetime.now():%H:%M:%S}] {msg}'
                 try:
-                    with open(os.path.join(HERE, 'app.log'), 'a', encoding='utf-8') as f:
+                    with open(_log('app.log'), 'a', encoding='utf-8') as f:
                         f.write(line + '\n')
                 except Exception:
                     pass
