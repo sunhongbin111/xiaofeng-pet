@@ -22,7 +22,14 @@ public class Manifest
     public string sha256 { get; set; }
     public long size { get; set; }
     public Dictionary<string, string> sources { get; set; }
+    public List<Part> parts { get; set; }
     public string quark { get; set; }
+}
+
+public class Part
+{
+    public string name { get; set; }
+    public long size { get; set; }
 }
 
 public class SetupForm : Form
@@ -331,8 +338,27 @@ public class SetupForm : Form
                 }
                 if (string.IsNullOrEmpty(url)) throw new Exception("安装清单里没有可用的下载地址。");
                 zip = Path.Combine(temp, "package.zip");
-                SetStatus("下载安装包（约 " + (m.size > 0 ? (m.size / 1024 / 1024).ToString() + " MB" : "500 MB") + "）…");
-                Download(url, zip);
+                if (m.parts != null && m.parts.Count > 0) {
+                    string dir = url.Substring(0, url.LastIndexOf('/') + 1);
+                    long total = 0;
+                    foreach (Part p in m.parts) total += p.size;
+                    long done = 0;
+                    using (FileStream fs = new FileStream(zip, FileMode.Create, FileAccess.Write)) {
+                        foreach (Part p in m.parts) {
+                            if (cancelled) throw new Exception("已取消。");
+                            string partPath = Path.Combine(temp, p.name);
+                            SetStatus("下载安装包分卷 " + p.name + "…");
+                            Download(dir + p.name, partPath);
+                            using (FileStream pf = File.OpenRead(partPath)) pf.CopyTo(fs);
+                            done += new FileInfo(partPath).Length;
+                            try { File.Delete(partPath); } catch { }
+                            if (total > 0) SetProgress((int)(done * 100 / total));
+                        }
+                    }
+                } else {
+                    SetStatus("下载安装包（约 " + (m.size > 0 ? (m.size / 1024 / 1024).ToString() + " MB" : "500 MB") + "）…");
+                    Download(url, zip);
+                }
                 if (cancelled) throw new Exception("已取消。");
                 if (!string.IsNullOrEmpty(m.sha256)) {
                     SetStatus("校验安装包…");
@@ -349,6 +375,7 @@ public class SetupForm : Form
             if (src == null) throw new Exception("安装包里没有 main.py，不是有效的小疯桌宠安装包。");
 
             SetStatus("复制程序文件…");
+            StopRunning(target);
             Directory.CreateDirectory(target);
             string userData = Path.Combine(target, "data");
             string dataBackup = Path.Combine(temp, "data_backup");
@@ -430,6 +457,19 @@ public class SetupForm : Form
             if (File.Exists(Path.Combine(d, "main.py"))) return d;
         }
         return null;
+    }
+
+    private void StopRunning(string target)
+    {
+        foreach (string name in new string[] { "xiaofengpet", "小疯桌宠" }) {
+            foreach (Process p in Process.GetProcessesByName(name)) {
+                try {
+                    p.Kill();
+                    p.WaitForExit(3000);
+                } catch { }
+            }
+        }
+        Thread.Sleep(500);
     }
 
     private void CopyDirExceptData(string src, string dst)

@@ -1,12 +1,42 @@
 {
   "version": "1.0.4",
   "package": "XiaoFengPet-1.0.4.zip",
-  "sha256": "b083aacf046ab47a6997ce05615031b3fcd6ca6dc4d4f70fde570890e1369d82",
-  "size": 540918926,
+  "sha256": "25bf17223c5a744417ce3ffdea0e40e6d5b7b1fc5c611742822882015fcf4045",
+  "size": 540921457,
   "sources": {
     "github": "https://github.com/sunhongbin111/xiaofeng-pet/releases/download/v1.0.4/XiaoFengPet-1.0.4.zip",
     "ghproxy": "https://gh-proxy.com/https://github.com/sunhongbin111/xiaofeng-pet/releases/download/v1.0.4/XiaoFengPet-1.0.4.zip",
     "gitee": ""
   },
-  "quark": ""
+  "quark": "",
+  "parts": [
+    {
+      "name": "XiaoFengPet-1.0.4.zip.001",
+      "size": 80000000
+    },
+    {
+      "name": "XiaoFengPet-1.0.4.zip.002",
+      "size": 80000000
+    },
+    {
+      "name": "XiaoFengPet-1.0.4.zip.003",
+      "size": 80000000
+    },
+    {
+      "name": "XiaoFengPet-1.0.4.zip.004",
+      "size": 80000000
+    },
+    {
+      "name": "XiaoFengPet-1.0.4.zip.005",
+      "size": 80000000
+    },
+    {
+      "name": "XiaoFengPet-1.0.4.zip.006",
+      "size": 80000000
+    },
+    {
+      "name": "XiaoFengPet-1.0.4.zip.007",
+      "size": 60921457
+    }
+  ]
 }

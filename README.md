@@ -13,7 +13,7 @@
 1. 选择安装目录（默认 `%LOCALAPPDATA%\XiaoFengPet`，可以装到 D 盘）
 2. 选择下载线路：国内加速 / GitHub / Gitee / 本地安装包
 3. 勾选「创建桌面快捷方式」，点「开始安装」
-4. 安装完自动启动
+4. 安装完自动启动；覆盖安装会先关闭正在运行的小疯桌宠
 
 安装包约 500 MB，自带 Python 运行环境、PySide6、OpenCV、语音识别模型，**不需要另装 Python**。
 
@@ -72,7 +72,7 @@
 
 1. `update.base` / `update.mirrors`（自定义静态地址，可接 Gitee Pages、对象存储、夸克直链）
 2. `update.gitee`（Gitee 仓库，国内）
-3. `update.repo`（GitHub：jsDelivr → raw → gh-proxy）
+3. `update.repo`（GitHub：raw → gh-proxy → jsDelivr）
 
 发布新版本：
 
