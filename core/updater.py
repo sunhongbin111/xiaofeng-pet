@@ -23,9 +23,12 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 try:
-    from app_paths import data as _data
+    from .app_paths import data as _data
 except Exception:
-    _data = lambda n: os.path.join(ROOT, n)
+    try:
+        from app_paths import data as _data
+    except Exception:
+        _data = lambda n: os.path.join(ROOT, n)
 VERSION_FILE = os.path.join(ROOT, 'VERSION')
 CONFIG_FILE = _data('config.json')
 
