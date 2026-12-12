@@ -387,6 +387,8 @@ public class SetupForm : Form
             // 首次安装或旧目录缺默认配置时，把安装包 data 里缺的文件补上
             string srcData = Path.Combine(src, "data");
             if (Directory.Exists(srcData)) CopyMissing(srcData, userData);
+            // 主播数据库：新电脑第一次安装时写入随包快照，已有数据绝不覆盖
+            SeedAnchorData(userData);
 
             SetStatus("写入安装信息…");
             string info = "{\r\n  \"version\": \"" + (m != null ? m.version : "local") + "\",\r\n  \"source\": \"" + SourceKey() + "\",\r\n  \"installed_at\": \"" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\"\r\n}";
@@ -423,6 +425,31 @@ public class SetupForm : Form
             }); } catch { }
         } finally {
             try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    private static void SeedAnchorData(string dataDir)
+    {
+        try {
+            Directory.CreateDirectory(dataDir);
+            string path = Path.Combine(dataDir, "lionheart.json");
+            if (File.Exists(path)) {
+                string txt = File.ReadAllText(path, Encoding.UTF8);
+                int i = txt.IndexOf("\"members\"");
+                if (i >= 0) {
+                    int b = txt.IndexOf('[', i);
+                    int e = b >= 0 ? txt.IndexOf(']', b) : -1;
+                    if (b >= 0 && e > b && txt.Substring(b + 1, e - b - 1).Trim().Length > 0)
+                        return;     // 已有主播数据，升级时保留
+                }
+            }
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("lionheart_seed.json")) {
+                if (s == null) return;
+                using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+                    s.CopyTo(fs);
+            }
+        } catch {
+            // 主播快照失败不能影响主程序安装
         }
     }
 

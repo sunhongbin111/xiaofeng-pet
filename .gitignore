@@ -17,6 +17,7 @@ __pycache__/
 config.json
 state.json
 lionheart*.json
+!installer/lionheart_seed.json
 live_stats.json
 .chrome_dy/
 .edge_dy/

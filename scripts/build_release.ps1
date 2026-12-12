@@ -57,11 +57,11 @@ $cfg = @'
   "anchors": [],
   "hangout_rooms": [],
   "voice": { "enabled": true, "device": null, "model_dir": null, "mic": false, "mic_level": 2 },
-  "update": { "repo": "sunhongbin111/xiaofeng-pet", "branch": "main" }
+  "update": { "repo": "sunhongbin111/xiaofeng-pet", "branch": "main", "gitee": "shb123001/xiaofeng-pet-mirror" }
 }
 '@
 [System.IO.File]::WriteAllText((Join-Path $out 'data\config.json'), $cfg, (New-Object System.Text.UTF8Encoding($false)))
-'{"members": [], "live": {}, "live_at": 0}' | Set-Content (Join-Path $out 'data\lionheart.json') -Encoding utf8
+Copy-Item (Join-Path $src 'core\anchor_seed.json') (Join-Path $out 'data\lionheart.json') -Force
 '{"days": {}}' | Set-Content (Join-Path $out 'data\live_stats.json') -Encoding utf8
 '{}' | Set-Content (Join-Path $out 'data\state.json') -Encoding utf8
 New-Item -ItemType Directory -Path (Join-Path $out 'data\chrome_profiles\chrome'), (Join-Path $out 'data\chrome_profiles\edge') -Force | Out-Null
@@ -82,7 +82,7 @@ $manifest = [ordered]@{
         ghproxy = "https://gh-proxy.com/https://github.com/sunhongbin111/xiaofeng-pet/releases/download/v$version/XiaoFengPet-$version.zip"
         gitee = ""
     }
-    quark = ""
+    quark = "https://pan.quark.cn/s/7174fc693d59?pwd=9MWB"
 }
 $json = $manifest | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText((Join-Path $src 'installer.json'), $json, (New-Object System.Text.UTF8Encoding($false)))

@@ -8,6 +8,7 @@
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -22,6 +23,8 @@ except Exception:
     _CHROME_DIR = os.path.join(ROOT, 'data', 'chrome_profiles')
 
 DATA = _data('lionheart.json')
+# 首次安装/数据为空时的初始名单；升级不会覆盖 data/lionheart.json
+SEED = os.path.join(ROOT, 'core', 'anchor_seed.json')
 
 # 后台只有一个 Chrome 页面，所有网页操作必须排队，不然会互相把页面导航走
 _WEB = threading.RLock()
@@ -249,17 +252,59 @@ def live_now():
     return list(dict.fromkeys(names))
 
 
+def _read_json(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except Exception:
+        return None
+
+
+def _has_members(d):
+    return bool(d and isinstance(d.get('members'), list) and d.get('members'))
+
+
 def load():
-    if os.path.exists(DATA):
+    """先读本地主播数据库；没有或为空时，用安装包自带快照初始化一次。
+
+    data/lionheart.json 是唯一的主播数据库：成员、粉丝历史、开播状态、签到设置都在里面。
+    升级只补文件，不覆盖已有数据。
+    """
+    d = _read_json(DATA) if os.path.exists(DATA) else None
+    if _has_members(d):
+        return d
+    # 数据文件坏了：先试同目录备份
+    if d is None:
+        d = _read_json(DATA + '.bak')
+        if _has_members(d):
+            try:
+                save(d)
+            except Exception:
+                pass
+            return d
+    # 首次安装 / 空数据库：用随包快照，之后所有刷新都写回 DATA
+    seed = _read_json(SEED)
+    if _has_members(seed):
         try:
-            return json.load(open(DATA, encoding='utf-8'))
+            save(seed)
         except Exception:
             pass
-    return {'members': [], 'notify': [], 'seen_live': {}}
+        return seed
+    return d or {'members': [], 'notify': [], 'seen_live': {}}
 
 
 def save(d):
-    json.dump(d, open(DATA, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    """原子写，避免刷新到一半断电/被杀进程把主播数据库写坏。"""
+    tmp = DATA + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    try:
+        if os.path.exists(DATA):
+            shutil.copyfile(DATA, DATA + '.bak')
+    except Exception:
+        pass
+    os.replace(tmp, DATA)
 
 
 # ---------------------------------------------------------------- 主页信息
@@ -539,7 +584,9 @@ def refresh_members(keyword='狮心会'):
             continue
         prev = old.get(row['sec_uid'], {})
         seen.add(row['sec_uid'])
-        merged.append({
+        # 以旧记录为底，只覆盖搜索到的字段；live_min / 观看记录 / 备注等不能丢
+        cur = dict(prev)
+        cur.update({
             'name': row['name'], 'sec_uid': row['sec_uid'], 'uid': row['uid'],
             'avatar': row['avatar'] or prev.get('avatar', ''),
             'fans': row['fans'] or prev.get('fans', 0),
@@ -550,6 +597,7 @@ def refresh_members(keyword='狮心会'):
             'hist': prev.get('hist', []),
             'old_names': prev.get('old_names', []),
         })
+        merged.append(cur)
     # 已有的全部保留（关注列表扒出来的、手动加的都不能丢）
     for k, m in old.items():
         if m.get('sec_uid') and m['sec_uid'] in seen:

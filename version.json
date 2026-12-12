@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
-  "notes": "新增安装器；进程名改为 xiaofengpet；支持国内加速安装。",
-  "code": "code-v1.0.4.zip",
-  "sha256": "5c9e0be56b8d13dab7069861ee2d44b7bafc576a4a6982b76cc2b9ff1a5c2755"
+  "version": "1.0.5",
+  "notes": "主播名单改为本地数据库：启动先读本地快照，新电脑安装自带初始名单。",
+  "code": "code-v1.0.5.zip",
+  "sha256": "85b75f43ad4dd9ddf758148cefdca9298ce1bc0d62e2b9cd56e96991a946a995"
 }
