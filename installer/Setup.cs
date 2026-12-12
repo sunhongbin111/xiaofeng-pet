@@ -384,6 +384,9 @@ public class SetupForm : Form
             if (Directory.Exists(dataBackup)) {
                 CopyDir(dataBackup, userData);
             }
+            // 首次安装或旧目录缺默认配置时，把安装包 data 里缺的文件补上
+            string srcData = Path.Combine(src, "data");
+            if (Directory.Exists(srcData)) CopyMissing(srcData, userData);
 
             SetStatus("写入安装信息…");
             string info = "{\r\n  \"version\": \"" + (m != null ? m.version : "local") + "\",\r\n  \"source\": \"" + SourceKey() + "\",\r\n  \"installed_at\": \"" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\"\r\n}";
@@ -482,6 +485,16 @@ public class SetupForm : Form
         }
         foreach (string f in Directory.GetFiles(src)) {
             File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true);
+        }
+    }
+
+    private void CopyMissing(string src, string dst)
+    {
+        Directory.CreateDirectory(dst);
+        foreach (string d in Directory.GetDirectories(src)) CopyMissing(d, Path.Combine(dst, Path.GetFileName(d)));
+        foreach (string f in Directory.GetFiles(src)) {
+            string to = Path.Combine(dst, Path.GetFileName(f));
+            if (!File.Exists(to)) File.Copy(f, to, false);
         }
     }
 
