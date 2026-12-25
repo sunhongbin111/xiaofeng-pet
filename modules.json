@@ -1,0 +1,231 @@
+{
+  "schema": 2,
+  "version": "1.0.11",
+  "build": "1.0.11-11a3b2c1c1108b4c",
+  "modules": [
+    {
+      "id": "pet3d",
+      "name": "3D 小疯",
+      "category": "互动",
+      "order": 1,
+      "author": "小疯",
+      "description": "切换到立体小疯，解锁骨骼动作、表情和小野猫舞蹈。停用后回到轻量 2D 模式。",
+      "entry": "module.py",
+      "version": "1.0.0",
+      "requires": [],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 118316832,
+      "sha256": "ebf1e2b55f58233a369420a80650f0e3d9bde2448028c2aceb5fc44b7314f5b9",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/pet3d.zip.001",
+          "size": 25165824,
+          "sha256": "9223a99be53390147b622b939ca8a96da36cc0a6152276b890b36a533308c7c1"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/pet3d.zip.002",
+          "size": 25165824,
+          "sha256": "c29bb46be1a2ede1a147305083be0e72ea2e3e8fd91c60f41d42cf790b7a3aef"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/pet3d.zip.003",
+          "size": 25165824,
+          "sha256": "a8476fa13c6d87a925544986968ce7a4262c113dc6e979a03a9dd71255b3e551"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/pet3d.zip.004",
+          "size": 25165824,
+          "sha256": "967e2b1e5af422e631be577200bfe7fc26d3c6d90bcd58ab2c0c26c96119dfc8"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/pet3d.zip.005",
+          "size": 17653536,
+          "sha256": "48d505131d0c387b35a7ef1aa064fb9d554e3245eb5df2597cd4d61ab0ae31d5"
+        }
+      ]
+    },
+    {
+      "id": "wardrobe",
+      "name": "小疯衣柜",
+      "version": "1.0.0",
+      "category": "互动",
+      "order": 5,
+      "description": "六套穿搭，可换发型、眼镜和服装。首次使用会自动安装 3D 小疯。",
+      "author": "小疯",
+      "entry": "module.py",
+      "requires": [
+        "pet3d"
+      ],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 51591163,
+      "sha256": "35ba12be3a69403a76df7ce7ebbc73f1db43fa50786e8b2dc44e2a404d3bb9a7",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/wardrobe.zip.001",
+          "size": 25165824,
+          "sha256": "c63e2dd189b7cbecda3c85c53fc76319a4b9ef8a8ca02109f80e54f760339349"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/wardrobe.zip.002",
+          "size": 25165824,
+          "sha256": "8d5b314bc4494d9d8830f348c33e2ef5fd131f5229caf5745769aa1a896d46f8"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/wardrobe.zip.003",
+          "size": 1259515,
+          "sha256": "664a96b7f1181048a52a276e79d63d421424d2dc409518e2b20ec3f054766bbb"
+        }
+      ]
+    },
+    {
+      "id": "guild",
+      "name": "狮心会开播榜",
+      "version": "1.0.0",
+      "category": "直播",
+      "order": 20,
+      "description": "查开播名单、时长和粉丝趋势，接收开播提醒。无需登录抖音。",
+      "author": "小疯",
+      "entry": "xf_module_guild.pyd",
+      "requires": [],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 117586867,
+      "sha256": "330fa45a0b3e2c62019818eaa0e53e6eb6da629812edd7afda50a858ec10ee81",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/guild.zip.001",
+          "size": 25165824,
+          "sha256": "184c985d7bc817b09003021db64201f21d188816317db1eda5195d02d99e8544"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/guild.zip.002",
+          "size": 25165824,
+          "sha256": "bcc00cb3cfc22149287f799f5e7e5af869f13fbb72d299ff88f04ce235d40db9"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/guild.zip.003",
+          "size": 25165824,
+          "sha256": "cde83405c68aae6336bc3d47f2edf757d113480ab30c694606618d0b365731fe"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/guild.zip.004",
+          "size": 25165824,
+          "sha256": "fc8a716a616fd67b2bcceac6b0acf45b7b9e0816fc2ae025adf1abf1a73561e9"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/guild.zip.005",
+          "size": 16923571,
+          "sha256": "758ae690fbb66b9701e2670e74dc30e128e0afc64d9afafbd83a1abe66425f44"
+        }
+      ]
+    },
+    {
+      "id": "fansclub",
+      "name": "粉丝团签到（应用宝）",
+      "version": "1.0.0",
+      "category": "测试中",
+      "order": 30,
+      "description": "通过应用宝里的抖音签到、看播或送灯牌。默认不自动执行。",
+      "author": "小疯",
+      "entry": "module.py",
+      "requires": [],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 100611275,
+      "sha256": "a10bd6e418fb28c36bed5addf7906e962a5ecad1f0563ead19f719e51408cba5",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/fansclub.zip.001",
+          "size": 25165824,
+          "sha256": "cea6ff56503b1cc72a8c376b4cfb0a0e54f7061c597145e4bccfda88b6621d41"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/fansclub.zip.002",
+          "size": 25165824,
+          "sha256": "cbc335ad9950c7017d54f7d1c35288e40324dfaaf2bda001daf377a6ba6b4d97"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/fansclub.zip.003",
+          "size": 25165824,
+          "sha256": "df57d52941c9495bf34118c59042e5d54b9870e1d149319d67ec0db7bbe6a769"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/fansclub.zip.004",
+          "size": 25113803,
+          "sha256": "6ef10c2dd626c2750c1e9561cabe0043ecc48434c9f182699734bc3aa813af00"
+        }
+      ]
+    },
+    {
+      "id": "voice",
+      "name": "语音唤醒",
+      "version": "1.0.0",
+      "category": "测试中",
+      "order": 50,
+      "description": "本地识别“小疯同学”和动作口令。麦克风可随时关闭。",
+      "author": "小疯",
+      "entry": "module.py",
+      "requires": [],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 72246727,
+      "sha256": "16249fd0c57082c3f4e7f3c32c437a4fe7706c7c87c85e52089be121297a24b6",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/voice.zip.001",
+          "size": 25165824,
+          "sha256": "38cad9de10cb284c555bc2996d01b0496db12984feecd709bf4804d519736178"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/voice.zip.002",
+          "size": 25165824,
+          "sha256": "8c55ca967afb207ccca24b8de330e4a5499dd5432d0242b93cb013d3db43f03f"
+        },
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/voice.zip.003",
+          "size": 21915079,
+          "sha256": "702c68cb675e0fcc85e279e19f13175af1df3f893592ba24be2bde5a7d297e1a"
+        }
+      ]
+    },
+    {
+      "id": "ai_chat",
+      "name": "AI 聊天",
+      "version": "1.2.0",
+      "category": "测试中",
+      "order": 40,
+      "description": "和小疯聊天、做动作。可选配模型，查榜需启用开播榜。",
+      "author": "小疯",
+      "entry": "module.py",
+      "requires": [],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 17323,
+      "sha256": "8664cd45753e534ed900c8bcbe264a28842fc752330662750b64fac1b8ed1cd4",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/ai_chat.zip",
+          "size": 17323,
+          "sha256": "8664cd45753e534ed900c8bcbe264a28842fc752330662750b64fac1b8ed1cd4"
+        }
+      ]
+    },
+    {
+      "id": "ai_growth",
+      "name": "AI 成长",
+      "version": "1.2.0",
+      "category": "测试中",
+      "order": 41,
+      "description": "在本地记录互动、心情和偏好。可单独启用，无需配置模型。",
+      "author": "小疯",
+      "entry": "module.py",
+      "requires": [],
+      "build": "1.0.11-11a3b2c1c1108b4c",
+      "size": 27866,
+      "sha256": "d8130c7781047013e9e9473dbfe961517396dab2803daac9f196364618b6edc3",
+      "parts": [
+        {
+          "file": "module-packages/1.0.11-11a3b2c1c1108b4c/ai_growth.zip",
+          "size": 27866,
+          "sha256": "d8130c7781047013e9e9473dbfe961517396dab2803daac9f196364618b6edc3"
+        }
+      ]
+    }
+  ]
+}

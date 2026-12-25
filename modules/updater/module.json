@@ -1,0 +1,10 @@
+{
+  "id": "updater",
+  "name": "检查更新",
+  "version": "1.0.0",
+  "category": "系统",
+  "order": 60,
+  "description": "在右键菜单显示「检查更新」，手动从发布仓库拉取新版本代码包并覆盖更新（只覆盖代码，不动主播数据、登录态和音色）。",
+  "author": "小疯",
+  "entry": "module.py"
+}
