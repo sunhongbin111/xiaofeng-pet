@@ -1,0 +1,10 @@
+{
+  "id": "ticket_helper",
+  "name": "疯少人气票助手",
+  "version": "1.5.0",
+  "category": "直播",
+  "order": 30,
+  "description": "打开疯少人气票助手：直播间悬浮窗、疯少卡通形象、艺术字文案、粉丝团图片位与倒计时闹钟。",
+  "author": "小疯",
+  "entry": "module.py"
+}

@@ -25,7 +25,7 @@ class MhxyMatchModule:
 
     def build_menu(self, menu):
         if self.center:
-            menu.addAction('梦幻西游…', self.center.open)
+            menu.addAction('梦幻西游资讯…', self.center.open)
             return True
         return False
 

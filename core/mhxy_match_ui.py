@@ -806,7 +806,7 @@ class MatchDialog(QDialog):
     def __init__(self, center):
         super().__init__(None)
         self.center = center
-        self.setWindowTitle('梦幻西游')
+        self.setWindowTitle('梦幻西游资讯')
         self.resize(1160, 780)
         self.setMinimumSize(900, 600)
         self.setStyleSheet(T.dialog_qss(console=False) + f'''
@@ -896,7 +896,7 @@ class MatchDialog(QDialog):
         hero_box.setSpacing(12)
         titles = QVBoxLayout()
         titles.setSpacing(4)
-        title = QLabel('梦幻西游')
+        title = QLabel('梦幻西游资讯')
         title.setObjectName('heroTitle')
         sub = QLabel('武神坛赛程 · 维护更新 · 活动专题 · 战斗改动，官方内容一屏查完')
         sub.setObjectName('heroSub')
