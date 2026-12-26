@@ -1,0 +1,10 @@
+{
+  "id": "mhxy_match",
+  "name": "梦幻西游",
+  "version": "1.2.0",
+  "category": "游戏",
+  "order": 60,
+  "description": "查梦幻西游电脑版：时间服/畅玩服武神坛赛程与对阵图、每周更新公告、活动专题，以及门派/法宝灵宝/召唤兽战斗改动整合。",
+  "author": "小疯",
+  "entry": "module.py"
+}
