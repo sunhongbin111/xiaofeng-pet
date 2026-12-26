@@ -1615,17 +1615,19 @@ class PetWindow(QWidget):
         m.setAttribute(Qt.WA_TranslucentBackground)
         m.setStyleSheet(T.menu_qss())
         m.setMinimumWidth(220)
-        # ---- 功能模块（由 modules/ 下的模块自行往菜单里加功能项；没勾选就不出现） ----
+        # ---- 功能模块（所有已启用模块的入口统一折叠到「功能模块」子菜单；没勾选就不出现） ----
         mods = getattr(self, 'modules', None)
+        fm = m.addMenu('功能模块')
         added_mods = False
         if mods is not None:
-            added_mods = mods.build_menu(m)
+            added_mods = mods.build_menu(fm)
         elif self._3d_on() and self.pet3d.wardrobe_ready:
             # 没挂模块系统（开发测试单独建 PetWindow）时保留旧的衣柜入口
-            m.addAction('小疯衣柜…', self._open_wardrobe)
-            m.addSeparator()
+            fm.addAction('小疯衣柜…', self._open_wardrobe)
+            added_mods = True
         if added_mods:
-            m.addSeparator()
+            fm.addSeparator()
+        fm.addAction('管理功能模块…', self.open_module_manager)
         p3on = bool((self.cfg.get('pet3d') or {}).get('enabled', True))
         label = '切换2D桌宠' if p3on else '切换3D桌宠'
         if os.path.isfile(os.path.join(ROOT, 'module-lock.json')):
@@ -1633,7 +1635,6 @@ class PetWindow(QWidget):
         m.addAction(label,
                     self._toggle_3d_mode)
         m.addSeparator()
-        m.addAction('功能模块…', self.open_module_manager)
         hm = m.addMenu('帮助与日志')
         hm.addAction('使用说明', self.open_help_window)
         hm.addAction('更新日志', self.open_changelog_window)
